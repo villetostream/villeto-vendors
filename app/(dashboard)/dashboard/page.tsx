@@ -52,14 +52,10 @@ export default function DashboardPage() {
   const companyId = useCompanyStore((s) => s.activeCompanyId) ?? "";
   const { activeCompany } = useCompany();
 
-  // const dateRange = useCompanyStore((s) => s.dateRange);
   const [currency, setCurrency] = useState("NGN");
 
   const summaryFilters: SummaryFilters = {
     currency,
-    // TODO: Uncomment when backend supports date filtering (currently causes 400 Bad Request)
-    // ...(dateRange?.from && { startDate: format(dateRange.from, "yyyy-MM-dd") }),
-    // ...(dateRange?.to && { endDate: format(dateRange.to, "yyyy-MM-dd") }),
   };
 
   const {
@@ -80,7 +76,6 @@ export default function DashboardPage() {
   const activePOsCount = Math.max(summary?.activePurchaseOrders ?? 0, activeRecentCount);
 
   // Fallback to update currency to the first order's currency if NGN is just a default
-  // This is a UX fallback since vendor's preferred currency isn't saved yet
   useEffect(() => {
     if (orders.length > 0 && currency === "NGN" && orders[0].currency !== "NGN") {
       setCurrency(orders[0].currency);
@@ -196,6 +191,7 @@ export default function DashboardPage() {
               </thead>
               <tbody>
                 {orders.map((order) => {
+                  if (!order) return null;
                   const hasOpenExceptions = (order.openExceptionCount ?? 0) > 0;
                   const needsVendorAction =
                     order.vendorResponseRequired === true ||

@@ -22,6 +22,8 @@ import {
   Truck,
   CalendarClock,
   Check,
+  MessageSquareMore,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { validateUploadFile } from "@/lib/security/upload";
@@ -33,6 +35,9 @@ import {
   useVendorPaymentTerms,
   useCompanyPaymentTermOptions,
   useSaveCompanyPaymentTerm,
+  useVendorSites,
+  useCreateVendorSites,
+  useUpdateVendorSite,
 } from "@/lib/hooks/useVendorNetwork";
 import {
   saveV2BankingDetails,
@@ -42,6 +47,8 @@ import {
 } from "@/lib/api/vendor-network";
 import { getVendorProfile, updateVendorProfile } from "@/lib/api/vendor";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { Input } from "@/components/ui/Input";
 import { DatePicker } from "@/components/ui/DatePicker";
 import {
   Dialog,
@@ -58,9 +65,11 @@ import type {
   SaveCompanyPaymentTermPayload,
   VendorPaymentTermSubmission,
   DocumentType,
+  VendorSite,
+  VendorSiteInput,
 } from "@/lib/types";
 
-type SettingsTab = "payment-terms" | "banking" | "documents" | "profile";
+type SettingsTab = "payment-terms" | "banking" | "documents" | "profile" | "sites";
 
 const DOC_CONFIGS = [
   {
@@ -106,7 +115,9 @@ export default function SettingsPage() {
     ? (companiesData.data as any)
     : [];
 
-  const selectedCompany = companies.find((c) => c.companyId === activeCompanyId) || companies[0];
+  const selectedCompany = Array.isArray(companies)
+    ? companies.find((c) => c && c.companyId === activeCompanyId) || companies[0]
+    : null;
   const companyId = selectedCompany?.companyId || activeCompanyId || "";
 
   // Full company details (includes embedded paymentTerms, bankingDetails, documents)
@@ -552,6 +563,301 @@ export default function SettingsPage() {
     });
   };
 
+  // ─────────────────────────────────────────────
+  // TAB 5: Business Sites
+  // ─────────────────────────────────────────────
+  const { data: vendorSites = [], isLoading: isLoadingSites } = useVendorSites({ companyId });
+  const [isSiteModalOpen, setIsSiteModalOpen] = useState(false);
+  const [editingSite, setEditingSite] = useState<VendorSite | null>(null);
+  const [activeSettingsSiteTab, setActiveSettingsSiteTab] = useState<number>(0);
+  const [settingsSiteEntries, setSettingsSiteEntries] = useState<VendorSiteInput[]>([
+    {
+      code: "",
+      name: "",
+      address: "",
+      addressLine1: "",
+      addressLine2: "",
+      city: "",
+      stateOrProvince: "",
+      postalCode: "",
+      countryCode: "NG",
+      isPrimary: false,
+    },
+  ]);
+
+  const createSitesMutation = useCreateVendorSites();
+  const updateSiteMutation = useUpdateVendorSite();
+
+  // Automatically close any open modals and reset state when switching company
+  useEffect(() => {
+    setIsSiteModalOpen(false);
+    setIsPaymentModalOpen(false);
+    setIsBankModalOpen(false);
+    setUploadingDocType(null);
+    setEditingSite(null);
+    setActiveSettingsSiteTab(0);
+  }, [companyId, activeCompanyId]);
+
+  // Automatically close any open modals and reset state when switching company
+  useEffect(() => {
+    setIsSiteModalOpen(false);
+    setIsPaymentModalOpen(false);
+    setIsBankModalOpen(false);
+    setUploadingDocType(null);
+    setEditingSite(null);
+  }, [companyId, activeCompanyId]);
+
+  const isSettingsSiteFormValid = useMemo(() => {
+    if (settingsSiteEntries.length === 0) return false;
+    return settingsSiteEntries.every(
+      (s) =>
+        s.code.trim() &&
+        s.name.trim() &&
+        (s.address?.trim() || s.addressLine1?.trim()) &&
+        s.city.trim() &&
+        s.stateOrProvince.trim() &&
+        s.countryCode.trim()
+    );
+  }, [settingsSiteEntries]);
+
+  const openAddSiteModal = () => {
+    setEditingSite(null);
+    setSettingsSiteEntries([
+      {
+        code: "",
+        name: "",
+        address: "",
+        addressLine1: "",
+        addressLine2: "",
+        city: "",
+        stateOrProvince: "",
+        postalCode: "",
+        countryCode: "NG",
+        isPrimary: vendorSites.length === 0,
+      },
+    ]);
+    setActiveSettingsSiteTab(0);
+    setIsSiteModalOpen(true);
+  };
+
+  const openEditSiteModal = (site: VendorSite) => {
+    setEditingSite(site);
+    setSettingsSiteEntries([
+      {
+        id: site.id,
+        code: site.code,
+        name: site.name,
+        address: site.address || site.addressLine1 || "",
+        addressLine1: site.addressLine1 || site.address || "",
+        addressLine2: site.addressLine2 || "",
+        city: site.city,
+        stateOrProvince: site.stateOrProvince,
+        postalCode: site.postalCode || "",
+        countryCode: site.countryCode || "NG",
+        isPrimary: Boolean(site.isPrimary),
+      },
+    ]);
+    setActiveSettingsSiteTab(0);
+    setIsSiteModalOpen(true);
+  };
+
+  const addSettingsSiteEntry = () => {
+    if (vendorSites.length + settingsSiteEntries.length >= 30) {
+      toast.error("You can add up to 30 sites in one submission.");
+      return;
+    }
+    const newIdx = settingsSiteEntries.length;
+    setSettingsSiteEntries((prev) => [
+      ...prev,
+      {
+        code: "",
+        name: "",
+        address: "",
+        addressLine1: "",
+        addressLine2: "",
+        city: "",
+        stateOrProvince: "",
+        postalCode: "",
+        countryCode: prev[prev.length - 1]?.countryCode || "NG",
+        isPrimary: false,
+      },
+    ]);
+    setActiveSettingsSiteTab(newIdx);
+  };
+
+  const removeSettingsSiteEntry = (index: number) => {
+    if (settingsSiteEntries.length <= 1) return;
+    setSettingsSiteEntries((prev) => {
+      const updated = prev.filter((_, idx) => idx !== index);
+      if (
+        !updated.some((s) => s.isPrimary) &&
+        !vendorSites.some((s) => s.isPrimary) &&
+        updated.length > 0
+      ) {
+        updated[0].isPrimary = true;
+      }
+      return updated;
+    });
+    setActiveSettingsSiteTab((prev) => (prev >= index ? Math.max(0, prev - 1) : prev));
+  };
+
+  const updateSettingsSiteEntry = (
+    index: number,
+    field: keyof VendorSiteInput,
+    value: any
+  ) => {
+    setSettingsSiteEntries((prev) =>
+      prev.map((entry, idx) => {
+        if (idx !== index) return entry;
+        const updated = { ...entry, [field]: value };
+        if (field === "address") {
+          updated.addressLine1 = value;
+        }
+        return updated;
+      })
+    );
+  };
+
+  const handleSettingsPrimaryChange = (index: number, checked: boolean) => {
+    setSettingsSiteEntries((prev) =>
+      prev.map((entry, idx) => ({
+        ...entry,
+        isPrimary: idx === index ? checked : checked ? false : entry.isPrimary,
+      }))
+    );
+  };
+
+  const handleSaveSiteModal = async () => {
+    if (!isSettingsSiteFormValid) {
+      toast.error("Please fill in all required site fields.");
+      return;
+    }
+
+    const normalizeAddr = (a: string, c: string, s: string, co: string) =>
+      `${a}#${c}#${s}#${co}`.replace(/\s+/g, " ").toLowerCase();
+
+    // 1. Check duplicates within the batch
+    const seenCodes = new Set<string>();
+    const seenAddrs = new Set<string>();
+
+    for (let i = 0; i < settingsSiteEntries.length; i++) {
+      const entry = settingsSiteEntries[i];
+      const codeKey = entry.code.trim().toLowerCase();
+      const addr = entry.address?.trim() || entry.addressLine1?.trim() || "";
+      const addrKey = normalizeAddr(
+        addr,
+        entry.city.trim(),
+        entry.stateOrProvince.trim(),
+        entry.countryCode.trim()
+      );
+
+      if (seenCodes.has(codeKey)) {
+        toast.error(`Site code "${entry.code}" is duplicated in this submission.`);
+        return;
+      }
+      seenCodes.add(codeKey);
+
+      if (seenAddrs.has(addrKey)) {
+        toast.error(`Site address "${addr}" is duplicated in this submission.`);
+        return;
+      }
+      seenAddrs.add(addrKey);
+    }
+
+    // 2. Check duplicates against existing sites on the organization
+    for (let i = 0; i < settingsSiteEntries.length; i++) {
+      const entry = settingsSiteEntries[i];
+      const codeKey = entry.code.trim().toLowerCase();
+      const addr = entry.address?.trim() || entry.addressLine1?.trim() || "";
+      const addrKey = normalizeAddr(
+        addr,
+        entry.city.trim(),
+        entry.stateOrProvince.trim(),
+        entry.countryCode.trim()
+      );
+
+      const duplicateCode = vendorSites.find((s) => {
+        if (editingSite && s.id === editingSite.id) return false;
+        return s.code.trim().toLowerCase() === codeKey;
+      });
+      if (duplicateCode) {
+        toast.error(`Site code "${entry.code}" is already registered.`);
+        return;
+      }
+
+      const duplicateAddr = vendorSites.find((s) => {
+        if (editingSite && s.id === editingSite.id) return false;
+        const sAddr = s.address || s.addressLine1 || "";
+        return (
+          normalizeAddr(sAddr, s.city, s.stateOrProvince, s.countryCode) ===
+          addrKey
+        );
+      });
+      if (duplicateAddr) {
+        toast.error(`A site with address "${addr}" is already registered.`);
+        return;
+      }
+    }
+
+    if (editingSite) {
+      const single = settingsSiteEntries[0];
+      try {
+        await updateSiteMutation.mutateAsync({
+          companyId,
+          siteId: editingSite.id,
+          payload: {
+            code: single.code.trim(),
+            name: single.name.trim(),
+            address: single.address?.trim() || single.addressLine1?.trim() || "",
+            addressLine1: single.addressLine1?.trim() || single.address?.trim() || "",
+            city: single.city.trim(),
+            stateOrProvince: single.stateOrProvince.trim(),
+            postalCode: single.postalCode?.trim() || undefined,
+            countryCode: single.countryCode.trim().toUpperCase(),
+            isPrimary: single.isPrimary,
+          },
+        });
+        toast.success("Site updated successfully.");
+        setIsSiteModalOpen(false);
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to update site.");
+      }
+      return;
+    }
+
+    // Batch creation: submits all entered sites together in one payload
+    try {
+      const payloadSites = settingsSiteEntries.map((s) => ({
+        code: s.code.trim(),
+        name: s.name.trim(),
+        address: s.address?.trim() || s.addressLine1?.trim() || "",
+        addressLine1: s.addressLine1?.trim() || s.address?.trim() || "",
+        addressLine2: "",
+        city: s.city.trim(),
+        stateOrProvince: s.stateOrProvince.trim(),
+        postalCode: s.postalCode?.trim() || undefined,
+        countryCode: s.countryCode.trim().toUpperCase(),
+        isPrimary: Boolean(s.isPrimary),
+      }));
+
+      await createSitesMutation.mutateAsync({
+        companyId,
+        payload: {
+          sites: payloadSites,
+        },
+      });
+
+      toast.success(
+        payloadSites.length > 1
+          ? `${payloadSites.length} sites created successfully in one batch.`
+          : "New site added successfully."
+      );
+      setIsSiteModalOpen(false);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to add sites.");
+    }
+  };
+
   if (isLoadingCompanies) {
     return <PageSpinner message="Loading settings..." />;
   }
@@ -661,6 +967,19 @@ export default function SettingsPage() {
         >
           <Edit2 className="h-4 w-4" />
           Company Contact Profile
+        </button>
+
+        <button
+          onClick={() => setActiveTab("sites")}
+          className={cn(
+            "flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer",
+            activeTab === "sites"
+              ? "border-primary text-primary font-semibold"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <MessageSquareMore className="h-4 w-4" />
+          Business Site(s)
         </button>
       </div>
 
@@ -1103,6 +1422,368 @@ export default function SettingsPage() {
           </div>
         </div>
       )}
+
+      {/* ── TAB 5 CONTENT: BUSINESS SITES ── */}
+      {activeTab === "sites" && (
+        <div className="space-y-6">
+          <div className="bg-white rounded-2xl border border-border p-6 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-base font-bold text-foreground">Business Sites &amp; Locations</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Business locations, branches, and warehouses associated with your vendor account for {selectedCompany?.companyName}.
+                </p>
+              </div>
+              <Button variant="primary" size="sm" onClick={openAddSiteModal}>
+                <Plus className="h-3.5 w-3.5 mr-1.5" />
+                Add Business Site
+              </Button>
+            </div>
+
+            {isLoadingSites ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                <Spinner className="h-5 w-5" />
+                <span className="text-xs">Loading business sites...</span>
+              </div>
+            ) : vendorSites.length === 0 ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-2 text-center text-muted-foreground border border-dashed border-border rounded-xl">
+                <MessageSquareMore className="h-8 w-8 text-slate-300" />
+                <p className="text-sm font-medium text-foreground">No business sites recorded yet</p>
+                <p className="text-xs text-muted-foreground max-w-sm">
+                  Add headquarters, branches, or delivery warehouse locations to transact with your customer organizations.
+                </p>
+                <Button variant="outline" size="sm" className="mt-2" onClick={openAddSiteModal}>
+                  <Plus className="h-3.5 w-3.5 mr-1.5" />
+                  Add First Site
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {vendorSites.map((site) => {
+                  const displayAddress = [
+                    site.address || site.addressLine1,
+                    site.city,
+                    site.stateOrProvince,
+                    site.countryCode,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+
+                  return (
+                    <div
+                      key={site.id || site.code}
+                      className="p-4 rounded-xl border border-border/80 bg-white flex items-center justify-between hover:border-border transition-all"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="h-10 w-10 rounded-xl bg-slate-100 flex items-center justify-center shrink-0 text-slate-500">
+                          <MessageSquareMore className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 mb-0.5">
+                            <span className="text-xs font-semibold text-foreground">
+                              {site.code}
+                            </span>
+                            {site.isPrimary && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#E8FAF6] text-[#00A88F] border border-[#B2EFE5]">
+                                Primary Site
+                              </span>
+                            )}
+                            {site.status && (
+                              <span
+                                className={cn(
+                                  "px-2 py-0.5 rounded-full text-[10px] font-medium border",
+                                  site.status.toLowerCase() === "active"
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : "bg-slate-100 text-slate-600 border-slate-200"
+                                )}
+                              >
+                                {site.status}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm font-semibold text-foreground truncate">
+                            {site.name}
+                          </p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {displayAddress}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 ml-3">
+                        <button
+                          type="button"
+                          onClick={() => openEditSiteModal(site)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                          title="Edit site"
+                        >
+                          <Edit2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: ADD / EDIT BUSINESS SITE ── */}
+      <Dialog open={isSiteModalOpen} onOpenChange={setIsSiteModalOpen}>
+        <DialogContent size="lg" className="max-h-[90vh] flex flex-col p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-border/40 shrink-0">
+            <div>
+              <DialogTitle className="text-xl font-bold text-foreground">
+                {editingSite
+                  ? "Edit Site"
+                  : "Add Business Site(s)"}
+              </DialogTitle>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {editingSite
+                  ? "Update details for this business location."
+                  : "You can add multiple sites at once in this submission and choose which one is primary."}
+              </p>
+            </div>
+          </div>
+          <DialogDescription className="sr-only">
+            Enter business site details such as site code, name, address, and city.
+          </DialogDescription>
+
+          {/* Site Tabs Header: clearly surfaces multi-site support */}
+          {!editingSite && (
+            <div className="flex items-center justify-between pt-3 pb-2 border-b border-border/60 shrink-0">
+              <div className="flex items-center gap-1.5 overflow-x-auto py-1 max-w-[70%]">
+                {settingsSiteEntries.map((entry, idx) => {
+                  const label =
+                    entry.name.trim() || entry.code.trim() || `Site ${idx + 1}`;
+                  const isActive = activeSettingsSiteTab === idx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setActiveSettingsSiteTab(idx)}
+                      className={cn(
+                        "px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border shrink-0",
+                        isActive
+                          ? "bg-[#00B29A] text-white border-[#00B29A] shadow-xs"
+                          : "bg-white text-slate-700 border-border hover:bg-slate-50"
+                      )}
+                    >
+                      <span className="truncate max-w-[100px]">{label}</span>
+                      {entry.isPrimary && (
+                        <span
+                          className={cn(
+                            "px-1.5 py-0.2 rounded-full text-[9px] font-bold",
+                            isActive
+                              ? "bg-white/25 text-white"
+                              : "bg-[#E8FAF6] text-[#00A88F] border border-[#B2EFE5]"
+                          )}
+                        >
+                          Primary
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {settingsSiteEntries.length < 30 && (
+                <button
+                  type="button"
+                  onClick={addSettingsSiteEntry}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#00B29A] bg-[#E8FAF6] hover:bg-[#d8f5ef] border border-[#B2EFE5] transition-colors shrink-0 cursor-pointer ml-2"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Site
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="flex-1 overflow-y-auto pr-1 py-3 space-y-4">
+            {settingsSiteEntries.length > 1 && !editingSite && (
+              <div className="flex items-center justify-between pb-1">
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  Editing Site {activeSettingsSiteTab + 1} of {settingsSiteEntries.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeSettingsSiteEntry(activeSettingsSiteTab)}
+                  className="inline-flex items-center gap-1 text-xs text-rose-500 hover:text-rose-700 font-medium cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove this site
+                </button>
+              </div>
+            )}
+
+            {(() => {
+              const currentEntry =
+                settingsSiteEntries[activeSettingsSiteTab] ||
+                settingsSiteEntries[0] ||
+                {};
+              const currentIdx = activeSettingsSiteTab;
+
+              return (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-foreground">Site code</label>
+                      <Input
+                        placeholder="e.g #12343"
+                        value={currentEntry.code || ""}
+                        onChange={(e) => updateSettingsSiteEntry(currentIdx, "code", e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-foreground">Site name</label>
+                      <Input
+                        placeholder="e.g Nigeria Branch"
+                        value={currentEntry.name || ""}
+                        onChange={(e) => updateSettingsSiteEntry(currentIdx, "name", e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-foreground">Address</label>
+                    <Input
+                      placeholder="123 First Street"
+                      value={currentEntry.address || currentEntry.addressLine1 || ""}
+                      onChange={(e) => updateSettingsSiteEntry(currentIdx, "address", e.target.value)}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-foreground">City</label>
+                      <Input
+                        placeholder="Ikeja"
+                        value={currentEntry.city || ""}
+                        onChange={(e) => updateSettingsSiteEntry(currentIdx, "city", e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-foreground">State/Province</label>
+                      <Input
+                        placeholder="Lagos"
+                        value={currentEntry.stateOrProvince || ""}
+                        onChange={(e) => updateSettingsSiteEntry(currentIdx, "stateOrProvince", e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-foreground">Postal code</label>
+                      <Input
+                        placeholder="442304"
+                        value={currentEntry.postalCode || ""}
+                        onChange={(e) => updateSettingsSiteEntry(currentIdx, "postalCode", e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-foreground">Country code</label>
+                      <Input
+                        placeholder="NG"
+                        maxLength={2}
+                        value={currentEntry.countryCode || ""}
+                        onChange={(e) =>
+                          updateSettingsSiteEntry(currentIdx, "countryCode", e.target.value.toUpperCase())
+                        }
+                        className="uppercase"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Primary Site Radio Selection Card */}
+                  <div
+                    onClick={() => handleSettingsPrimaryChange(currentIdx, true)}
+                    className={cn(
+                      "p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between",
+                      currentEntry.isPrimary
+                        ? "bg-[#E8FAF6] border-[#00B29A]/50 ring-1 ring-[#00B29A]/20"
+                        : "bg-slate-50/70 border-border hover:bg-slate-100/70"
+                    )}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={cn(
+                          "h-5 w-5 rounded-full border flex items-center justify-center transition-colors shrink-0",
+                          currentEntry.isPrimary
+                            ? "border-[#00B29A] bg-[#00B29A]"
+                            : "border-slate-300 bg-white"
+                        )}
+                      >
+                        {currentEntry.isPrimary && (
+                          <div className="h-2 w-2 rounded-full bg-white" />
+                        )}
+                      </div>
+                      <div>
+                        <span className="text-xs sm:text-sm font-semibold text-slate-800">
+                          Make this the primary vendor site
+                        </span>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {currentEntry.isPrimary
+                            ? "This site will be designated as the primary business location."
+                            : "Click to select this site as the primary location instead."}
+                        </p>
+                      </div>
+                    </div>
+
+                    {currentEntry.isPrimary && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#00B29A] text-white shrink-0">
+                        Primary
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* + Add Another Site Button */}
+            {!editingSite && (
+              <button
+                type="button"
+                onClick={addSettingsSiteEntry}
+                className="w-full py-2.5 rounded-xl border border-dashed border-[#00B29A]/50 bg-[#E8FAF6]/40 text-[#00B29A] hover:bg-[#E8FAF6] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                Add Another Site ({settingsSiteEntries.length} currently queued)
+              </button>
+            )}
+          </div>
+
+          {/* Modal Action Button */}
+          <div className="pt-3 border-t border-border/40 shrink-0">
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              disabled={
+                !isSettingsSiteFormValid ||
+                createSitesMutation.isPending ||
+                updateSiteMutation.isPending
+              }
+              loading={createSitesMutation.isPending || updateSiteMutation.isPending}
+              className={cn(
+                "w-full h-12 rounded-2xl font-semibold text-white transition-all text-sm sm:text-base",
+                !isSettingsSiteFormValid
+                  ? "bg-[#80D7CC] text-white disabled:opacity-100 cursor-not-allowed hover:bg-[#80D7CC]"
+                  : "bg-[#00B29A] hover:bg-[#009E88] shadow-sm shadow-[#00B29A]/20 cursor-pointer"
+              )}
+              onClick={handleSaveSiteModal}
+            >
+              {editingSite
+                ? "Save Changes"
+                : settingsSiteEntries.length > 1
+                ? `Add ${settingsSiteEntries.length} Sites`
+                : "Add Site"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* ── MODAL 1: CHANGE / PROPOSE PAYMENT TERMS ── */}
       <Dialog open={isPaymentModalOpen} onOpenChange={setIsPaymentModalOpen}>

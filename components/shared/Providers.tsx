@@ -57,7 +57,8 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
     ])
       .then(([profile, companies]) => {
         const activeCompanyId = Cookies.get(AUTH_COOKIE_NAMES.activeCompanyId);
-        const match = companies.find((c) => c.companyId === activeCompanyId) ?? companies[0];
+        const safeCompanies = Array.isArray(companies) ? companies : [];
+        const match = safeCompanies.find((c) => c && c.companyId === activeCompanyId) ?? safeCompanies[0];
 
         const effOnboarding = match?.onboardingStatus || profile.onboardingStatus;
         const effNextAction = (match as any)?.nextAction;

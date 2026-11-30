@@ -8,6 +8,7 @@ const STEPS = [
   { key: "business-identity", label: "Business Identity" },
   { key: "banking", label: "Banking Details" },
   { key: "payment-terms", label: "Payment term" },
+  { key: "sites", label: "Other Sites" },
   { key: "documents", label: "Document Upload" },
   { key: "review", label: "Review & Submit" },
 ];

@@ -115,7 +115,7 @@ export function useCompany() {
     activeCompanyId: store.activeCompanyId,
     activeVendorId: store.activeVendorId,
     companies: store.companies,
-    activeCompany: store.companies.find((c) => c.companyId === store.activeCompanyId) ?? null,
+    activeCompany: (store.companies || []).find((c) => c && c.companyId === store.activeCompanyId) ?? null,
     isLoadingCompanies: store.isLoadingCompanies,
     setCompanies: store.setCompanies,
     switchCompany,

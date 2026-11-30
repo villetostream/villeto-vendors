@@ -41,6 +41,22 @@ const DialogContent = React.forwardRef<
     xl: "max-w-3xl",
   };
 
+  // Safety cleanup: ensure body scroll and pointer events are always restored on modal unmount
+  React.useEffect(() => {
+    return () => {
+      if (typeof document !== "undefined") {
+        setTimeout(() => {
+          const openDialogs = document.querySelectorAll('[role="dialog"]');
+          if (openDialogs.length === 0) {
+            document.body.style.removeProperty("pointer-events");
+            document.body.style.removeProperty("overflow");
+            document.body.removeAttribute("data-scroll-locked");
+          }
+        }, 50);
+      }
+    };
+  }, []);
+
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -68,7 +84,7 @@ const DialogContent = React.forwardRef<
         {...props}
       >
         {showClose && (
-          <DialogClose className="absolute right-4 top-4 rounded-lg p-1 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors focus:outline-none focus:ring-0">
+          <DialogClose className="absolute right-5 top-5 h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors focus:outline-none focus:ring-0">
             <X className="h-4 w-4" />
           </DialogClose>
         )}

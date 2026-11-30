@@ -38,7 +38,7 @@ import {
 } from "@/lib/hooks/usePriceChanges";
 import { toast } from "sonner";
 
-interface PriceProposalDrawerProps {
+export interface PriceProposalModalProps {
   open: boolean;
   onClose: () => void;
   order: Order;
@@ -229,6 +229,18 @@ function PriceProposalContent({
   const resubmitMutation = useResubmitPriceProposal(order.purchaseOrderId);
   const withdrawMutation = useWithdrawPriceProposal(order.purchaseOrderId);
 
+  const isDeliveryExceptionState =
+    (order.openExceptionCount || 0) > 0 ||
+    order.status === "partially_delivered_with_exceptions" ||
+    order.deliveryOutcome === "partial_delivery_with_exceptions";
+
+  const isOrderIneligible =
+    !isLoadingEligibility && (eligibility?.eligible === false || isDeliveryExceptionState);
+
+  const ineligibilityReason = isDeliveryExceptionState
+    ? "This purchase order has delivery exceptions or rejected items pending replacement. Commercial price modifications cannot be submitted for replacement goods."
+    : eligibility?.reason || "This purchase order cannot accept new price revision proposals under current terms.";
+
   // Initialize draft when eligibility arrives in create mode (if draft empty)
   const initializedRef = useRef(false);
   if (!initializedRef.current && mode === "create" && eligibility?.lineItems) {
@@ -339,6 +351,10 @@ function PriceProposalContent({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isOrderIneligible) {
+      toast.error(ineligibilityReason);
+      return;
+    }
     const payload = buildPayload();
     if (!payload.reason) {
       toast.error("Please provide a reason for the price revision.");
@@ -696,13 +712,13 @@ function PriceProposalContent({
               <div className="py-12 text-center text-muted-foreground">
                 Checking price change eligibility...
               </div>
-            ) : !eligibility?.eligible ? (
+            ) : isOrderIneligible || !eligibility?.eligible || !eligibility ? (
               <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
                 <AlertCircle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-bold">Order ineligible for price modifications</p>
-                  <p className="mt-0.5 text-amber-800">
-                    This purchase order cannot accept new price revision proposals under current terms.
+                  <p className="mt-0.5 text-amber-800 leading-relaxed">
+                    {ineligibilityReason}
                   </p>
                 </div>
               </div>
@@ -1005,20 +1021,22 @@ function PriceProposalContent({
               onClick={onClose}
               disabled={isFormSubmitting}
             >
-              Cancel
+              {isOrderIneligible ? "Close" : "Cancel"}
             </Button>
-            <div className="flex items-center gap-2">
-              <Button
-                type="submit"
-                form="price-proposal-form"
-                variant="primary"
-                size="sm"
-                loading={isFormSubmitting}
-                disabled={!eligibility?.eligible || isFormSubmitting}
-              >
-                Submit for Buyer Review
-              </Button>
-            </div>
+            {!isOrderIneligible && (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="submit"
+                  form="price-proposal-form"
+                  variant="primary"
+                  size="sm"
+                  loading={isFormSubmitting}
+                  disabled={!eligibility?.eligible || isFormSubmitting}
+                >
+                  Submit for Buyer Review
+                </Button>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -1026,13 +1044,13 @@ function PriceProposalContent({
   );
 }
 
-export function PriceProposalDrawer({
+export function PriceProposalModal({
   open,
   onClose,
   order,
   initialRequestId = null,
   initialMode = "create",
-}: PriceProposalDrawerProps) {
+}: PriceProposalModalProps) {
   if (!open) return null;
 
   return (
@@ -1053,3 +1071,6 @@ export function PriceProposalDrawer({
     </Dialog>
   );
 }
+
+// Backward-compatibility alias
+export { PriceProposalModal as PriceProposalDrawer };

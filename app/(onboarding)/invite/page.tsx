@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { ShieldCheck, ArrowRight, AlertCircle } from "lucide-react";
 import { AUTH_COOKIE_NAMES } from "@/lib/constants/auth";
 import { validateInviteTokenPreview } from "@/lib/api/invite-preview";
+import { PortalOverviewPanel } from "@/components/shared/PortalOverviewPanel";
 
 interface InvitePageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -80,9 +81,16 @@ export default async function InvitePage({ searchParams }: InvitePageProps) {
     : `You have been invited to register as a secure vendor. Complete our verification process to start receiving payments.`;
 
   return (
-    <div className="relative z-10 flex flex-1 items-center justify-center w-full h-full overflow-hidden px-4 pb-16">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-border/50 p-8 flex flex-col items-center text-center">
+    <div className="relative z-10 flex flex-1 items-center justify-center w-full h-full overflow-y-auto px-4 sm:px-6 pb-12 pt-4">
+      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-10 lg:gap-12 items-center my-auto">
+        <div className="order-2 lg:order-1">
+          <PortalOverviewPanel
+            variant="invite"
+            invitedByCompany={invite.companyName}
+          />
+        </div>
 
+        <div className="order-1 lg:order-2 w-full max-w-md mx-auto lg:ml-auto bg-white/95 backdrop-blur-sm rounded-2xl shadow-md shadow-[#0f1d2b]/5 border border-white p-8 flex flex-col items-center text-center">
           <h1 className="text-2xl font-bold text-foreground mb-2">
             Welcome to Villeto
           </h1>
@@ -95,11 +103,11 @@ export default async function InvitePage({ searchParams }: InvitePageProps) {
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 shrink-0">
               <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
             </div>
-            <div className="text-left">
-              <p className="text-sm font-semibold text-foreground">
+            <div className="text-left min-w-0">
+              <p className="text-sm font-semibold text-foreground truncate">
                 {businessLabel}
               </p>
-              <p className="text-xs text-muted-foreground">{invite.email}</p>
+              <p className="text-xs text-muted-foreground truncate">{invite.email}</p>
             </div>
           </div>
 
@@ -113,6 +121,7 @@ export default async function InvitePage({ searchParams }: InvitePageProps) {
           </Link>
         </div>
       </div>
+    </div>
   );
 }
 

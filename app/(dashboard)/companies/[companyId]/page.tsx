@@ -90,7 +90,9 @@ export default function CompanyDetailPage({
   const { data: termOptions = [], isLoading: loadingTermOptions } = useCompanyPaymentTermOptions(companyId);
   const saveTermsMutation = useSaveCompanyPaymentTerm();
 
-  const currentTerm = termsData?.data?.find((t) => t.isCurrent) || termsData?.data?.[0];
+  const currentTerm = Array.isArray(termsData?.data)
+    ? termsData.data.find((t) => t.isCurrent) || termsData.data[0]
+    : null;
 
   const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
   const [selectedOptionId, setSelectedOptionId] = useState("");

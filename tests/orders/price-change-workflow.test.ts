@@ -33,14 +33,15 @@ export function canRequestPriceAmendment(
   status: OrderStatus | string,
   isEligible: boolean,
   hasOutstandingQuantity: boolean,
-  activeProposalStatus?: PriceChangeRequestStatus | null
+  activeProposalStatus?: PriceChangeRequestStatus | null,
+  hasOpenExceptions: boolean = false
 ): boolean {
   // Pre-acknowledgement POs use canProposeInitialPrice instead
   if (status === "issued") return false;
   // Terminal orders cannot be amended
   if (["closed", "cancelled"].includes(status)) return false;
-  // Must be eligible and have outstanding/backordered quantity to reprice
-  if (!isEligible || !hasOutstandingQuantity) return false;
+  // Must be eligible, have outstanding/backordered quantity to reprice, and have no open exceptions
+  if (!isEligible || !hasOutstandingQuantity || hasOpenExceptions) return false;
   // Mutual exclusion: cannot initiate concurrent amendment while another is pending
   const pendingStatuses = ["pending_review", "returned_for_correction", "approved_pending_issue"];
   if (activeProposalStatus && pendingStatuses.includes(activeProposalStatus)) return false;
@@ -102,7 +103,12 @@ describe("Vendor Price Change & PO Amendment Lifecycle Invariants", () => {
     it("allows requesting a price amendment on partially delivered PO with backordered quantity", () => {
       // e.g. 70 delivered (protected), 30 backordered (eligible)
       assert.equal(canRequestPriceAmendment("partially_delivered", true, true, null), true);
-      assert.equal(canRequestPriceAmendment("partially_delivered_with_exceptions", true, true, null), true);
+      assert.equal(canRequestPriceAmendment("partially_delivered_with_exceptions", true, true, null, false), true);
+    });
+
+    it("prohibits requesting a price amendment when delivery exceptions remain open", () => {
+      // Rejection or open inspection dispute locks commercial amendment flow
+      assert.equal(canRequestPriceAmendment("partially_delivered_with_exceptions", true, true, null, true), false);
     });
 
     it("prohibits requesting a price amendment when outstanding quantity is zero", () => {

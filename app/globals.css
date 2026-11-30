@@ -117,8 +117,10 @@ body {
 
 body {
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "rlig" 1, "calt" 1, "kern" 1;
 }
 
 @layer base {
@@ -138,13 +140,16 @@ body {
   }
 }
 
-/* Onboarding background with subtle grid pattern */
+/* Onboarding & auth background with layered ambient glows and subtle grid */
 .onboarding-bg {
   background-color: var(--onboarding-bg);
   background-image:
-    linear-gradient(rgba(43, 185, 176, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(43, 185, 176, 0.06) 1px, transparent 1px);
-  background-size: 32px 32px;
+    radial-gradient(circle at 12% 18%, rgba(43, 185, 176, 0.16) 0%, transparent 42%),
+    radial-gradient(circle at 88% 82%, rgba(26, 42, 58, 0.08) 0%, transparent 45%),
+    radial-gradient(circle at 82% 15%, rgba(122, 221, 217, 0.18) 0%, transparent 36%),
+    linear-gradient(rgba(43, 185, 176, 0.075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(43, 185, 176, 0.075) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 32px 32px, 32px 32px;
 }
 
 /* Scrollbar */

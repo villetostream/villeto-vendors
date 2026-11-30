@@ -147,11 +147,7 @@ export default function PaymentTermsPage({
         return;
       }
 
-      if (store.onboardingStatus?.documentsRequired) {
-        router.push(`/onboarding/${companyId}/documents`);
-      } else {
-        router.push(`/onboarding/${companyId}/review`);
-      }
+      router.push(`/onboarding/${companyId}/sites`);
     } catch (err: any) {
       toast.error(err.message || "Failed to save payment terms");
     }

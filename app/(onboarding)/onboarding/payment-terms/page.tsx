@@ -13,7 +13,7 @@ export default function PaymentTermsPage() {
       ...values,
       arrangement: values.arrangement || values.name || "Payment within a specified number of days",
     });
-    router.push("/onboarding/documents");
+    router.push("/onboarding/sites");
   };
 
   return (

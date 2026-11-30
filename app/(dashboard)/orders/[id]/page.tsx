@@ -1,6 +1,6 @@
 "use client";
 
-import { PriceProposalDrawer } from "@/components/orders/PriceProposalDrawer";
+import { PriceProposalModal } from "@/components/orders/PriceProposalModal";
 import { PriceChangeHistorySection } from "@/components/orders/PriceChangeHistorySection";
 import {
   usePriceChangeRequests,
@@ -38,6 +38,8 @@ import {
   useCreateFulfillment,
   useDispatchFulfillment,
   useOrderFulfillmentExceptions,
+  useOrderFulfillmentsReceipts,
+  useOrderDisputesTimeline,
   useResolveReceiptException,
   useAcceptFinalDecision,
 } from "@/lib/hooks/useOrders";
@@ -2051,6 +2053,12 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
 
   const { data: order, isLoading, isError, refetch } = useOrder(id);
   const poId = order?.purchaseOrderId || id;
+
+  // Split endpoints: fulfillments+receipts and disputes+timeline
+  const { data: fulfillmentsReceiptsData } = useOrderFulfillmentsReceipts(poId);
+  const { data: disputesTimelineData } = useOrderDisputesTimeline(poId);
+
+  // Legacy fan-out for the global exceptions list (kept for the exceptions dashboard page)
   const { data: receiptExceptions } = useOrderFulfillmentExceptions(poId);
   const acknowledge = useAcknowledgeOrder();
   const readyForDelivery = useMarkReadyForDelivery();
@@ -2089,26 +2097,31 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const hasPendingPriceProposal = !!activePriceChangeRequest;
   const isPreAcknowledgement = order?.status === "issued";
 
+  const isDeliveryExceptionState =
+    (order?.openExceptionCount || 0) > 0 ||
+    order?.status === "partially_delivered_with_exceptions" ||
+    order?.deliveryOutcome === "partial_delivery_with_exceptions";
+
   const hasEligibleLines =
     priceEligibility?.lineItems
       ? priceEligibility.lineItems.some(
           (line) => Number(line.eligibleQuantity) > 0 && !line.activeRequestId
         )
-      : (order?.lineItems?.some((li) => {
-          const accepted = li.quantityAccepted ?? li.quantityReceived ?? 0;
-          const forfeited = li.quantityForfeited ?? 0;
-          return (li.quantity || 0) - accepted - forfeited > 0;
-        }) ?? false);
+      : false;
 
   // Workflow 1: Initial price negotiation before order acceptance
   const canProposeInitialPrice =
-    isPreAcknowledgement && priceEligibility?.eligible !== false && !hasPendingPriceProposal;
+    isPreAcknowledgement &&
+    !isDeliveryExceptionState &&
+    priceEligibility?.eligible === true &&
+    !hasPendingPriceProposal;
 
   // Workflow 2: Formal commercial amendment for outstanding/backordered quantities after acceptance
   const canRequestPriceAmendment =
     !isPreAcknowledgement &&
     !isTerminalOrder &&
-    priceEligibility?.eligible !== false &&
+    !isDeliveryExceptionState &&
+    priceEligibility?.eligible === true &&
     hasEligibleLines &&
     !hasPendingPriceProposal;
 
@@ -2368,12 +2381,12 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     }
 
     const existingRefsOnOrder = new Set(
-      (order.fulfillments || order.deliveryNotices || [])
+      rawNotices
         .flatMap((f) => [f.fulfillmentReference, f.shipmentReference])
         .map((r) => r?.trim().toLowerCase())
         .filter((r): r is string => !!r)
     );
-    const nextShipmentNum = (order.fulfillments?.length || order.deliveryNotices?.length || 0) + 1;
+    const nextShipmentNum = rawNotices.length + 1;
     const rawUserRef = data.fulfillmentReference?.trim();
     const generatedRef = rawUserRef
       ? existingRefsOnOrder.has(rawUserRef.toLowerCase())
@@ -2520,13 +2533,28 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     setResolutionModalState((prev) => ({ ...prev, open: false }));
   };
 
-  const rawNotices: Fulfillment[] = order.fulfillments || order.deliveryNotices || [];
+  // Prefer fulfillments from the dedicated split endpoint; fall back to what the main order
+  // detail may have embedded (for backward compat while both endpoints coexist).
+  const rawNotices: Fulfillment[] =
+    fulfillmentsReceiptsData?.fulfillments ||
+    fulfillmentsReceiptsData?.deliveryNotices ||
+    order.fulfillments ||
+    order.deliveryNotices ||
+    [];
+
+  // Prefer receipts from the split endpoint; merge with legacy embedded receipts and the
+  // per-receipt exception fan-out so resolution state is always complete.
   const combinedReceipts: FulfillmentExceptionDetail[] = [
+    ...(fulfillmentsReceiptsData?.receipts || []),
     ...(order.receiptConfirmations || []),
     ...(order.receipts || []),
     ...(order.deliveryReceipts || []),
     ...(receiptExceptions || []),
   ];
+
+  // Prefer timeline from the dedicated split endpoint; fall back to what may be embedded.
+  const orderTimeline = disputesTimelineData?.timeline || order.timeline || [];
+
   const allNotices: Fulfillment[] = enrichFulfillmentsWithReceipts(rawNotices, combinedReceipts);
 
   // Classify every fulfillment using the explicit 6-state lifecycle
@@ -3010,24 +3038,20 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         );
       } else if (poQuantities.remaining > 0) {
         const lockReason =
-          priceEligibility?.reason ||
-          (order.openExceptionCount && order.openExceptionCount > 0
-            ? "Price amendments are locked while open delivery exceptions remain unresolved."
-            : "No line items are currently eligible for price amendments.");
+          isDeliveryExceptionState
+            ? "Price amendments are locked for orders with delivery exceptions or rejected items pending replacement."
+            : priceEligibility?.reason ||
+              (!priceEligibility
+                ? "Checking price amendment eligibility..."
+                : "No line items are currently eligible for price amendments.");
 
         buttons.push(
           <Button
             key="request-amendment-locked"
             variant="outline"
-            onClick={() =>
-              setPriceProposalModalState({
-                open: true,
-                mode: "create",
-                requestId: null,
-              })
-            }
+            disabled
             title={lockReason}
-            className="opacity-75 text-xs font-medium border-border/80 bg-muted/40 text-muted-foreground hover:bg-muted"
+            className="opacity-60 text-xs font-medium border-border/80 bg-muted/40 text-muted-foreground cursor-not-allowed"
           >
             <Lock className="h-3.5 w-3.5 mr-1.5 text-muted-foreground" aria-hidden="true" />
             Price Amendment (Locked)
@@ -4318,7 +4342,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           ) : (
             <div className="space-y-0">
               {(() => {
-                const timelineByAction = (order.timeline || []).reduce((acc: Record<string, TimelineEvent>, event: TimelineEvent) => {
+                const timelineByAction = orderTimeline.reduce((acc: Record<string, TimelineEvent>, event: TimelineEvent) => {
                   acc[event.action] = event;
                   return acc;
                 }, {});
@@ -4329,7 +4353,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                   "delivered",
                   "delivered_with_exceptions",
                 ].includes(order.status);
-                const fulfillmentCount = order.fulfillments?.length || order.deliveryNotices?.length || 0;
+                const fulfillmentCount = rawNotices.length;
 
                 const anyDispatched = allNotices.some(
                   (f) =>
@@ -4487,8 +4511,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         mode="accept-final-decision"
       />
 
-      {/* ── Price Proposal Drawer ── */}
-      <PriceProposalDrawer
+      {/* ── Price Proposal / PO Price Amendment Modal ── */}
+      <PriceProposalModal
         open={priceProposalModalState.open}
         onClose={() => setPriceProposalModalState((prev) => ({ ...prev, open: false }))}
         order={order}

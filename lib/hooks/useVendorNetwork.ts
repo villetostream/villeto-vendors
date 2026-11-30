@@ -17,12 +17,19 @@ import {
   saveCompanyPaymentTerm,
   getVendorPaymentTerms,
   getVendorPaymentTermById,
+  getVendorSites,
+  getVendorSite,
+  createVendorSites,
+  updateVendorSite,
 } from "@/lib/api/vendor-network";
 import {
   AcceptCompanyPayload,
   V2BusinessIdentityPayload,
   V2VerificationPayload,
   SaveCompanyPaymentTermPayload,
+  CreateVendorSitesPayload,
+  UpdateVendorSitePayload,
+  VendorSite,
 } from "@/lib/types";
 
 // Companies List
@@ -208,5 +215,70 @@ export function useSaveCompanyPaymentTerm() {
     },
   });
 }
+
+// ─────────────────────────────────────────────
+// VENDOR SITES HOOKS
+// ─────────────────────────────────────────────
+
+export function useVendorSites(params?: {
+  companyId?: string;
+  legalEntityId?: string;
+  status?: string;
+  isPrimary?: boolean;
+  assignment?: string;
+  page?: number;
+  limit?: number;
+}) {
+  return useQuery({
+    queryKey: queryKeys.v2Sites(params || {}),
+    queryFn: () => getVendorSites(params),
+  });
+}
+
+export function useVendorSite(siteId: string) {
+  return useQuery({
+    queryKey: queryKeys.v2Site(siteId),
+    queryFn: () => getVendorSite(siteId),
+    enabled: !!siteId,
+  });
+}
+
+export function useCreateVendorSites() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      companyId,
+      payload,
+    }: {
+      companyId: string;
+      payload: CreateVendorSitesPayload;
+    }) => createVendorSites(companyId, payload),
+    onSuccess: (_, { companyId }) => {
+      queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "sites"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.v2Company(companyId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.v2Onboarding(companyId) });
+    },
+  });
+}
+
+export function useUpdateVendorSite() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      companyId,
+      siteId,
+      payload,
+    }: {
+      companyId: string;
+      siteId: string;
+      payload: UpdateVendorSitePayload;
+    }) => updateVendorSite(companyId, siteId, payload),
+    onSuccess: (_, { companyId }) => {
+      queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "sites"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.v2Company(companyId) });
+    },
+  });
+}
+
 
 

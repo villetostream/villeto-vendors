@@ -142,6 +142,8 @@ export default function V2OnboardingRouter({
         stepPath = "review";
       } else if (target.includes("document")) {
         stepPath = "documents";
+      } else if (target.includes("site")) {
+        stepPath = "sites";
       } else if (target.includes("payment")) {
         stepPath = "payment-terms";
       } else if (target.includes("banking")) {

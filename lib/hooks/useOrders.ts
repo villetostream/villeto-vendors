@@ -14,6 +14,8 @@ import {
   acceptFinalDecision,
   disputeReceiptException,
   uploadReceiptEvidence,
+  getOrderFulfillmentsReceipts,
+  getOrderDisputesTimeline,
 } from "@/lib/api/orders";
 import { useCompanyStore, queryKeys } from "@/lib/stores/companyStore";
 import {
@@ -78,6 +80,34 @@ export function useOrder(purchaseOrderId: string) {
   });
 }
 
+/**
+ * Fetches fulfillments (shipments) and delivery receipts for an order from the
+ * dedicated split endpoint: GET /vendor-portal/orders/:id/fulfillments-receipts
+ */
+export function useOrderFulfillmentsReceipts(purchaseOrderId: string) {
+  const companyId = useCompanyStore((s) => s.activeCompanyId) ?? "";
+
+  return useQuery({
+    queryKey: queryKeys.orderFulfillmentsReceipts(companyId, purchaseOrderId),
+    queryFn: () => getOrderFulfillmentsReceipts(purchaseOrderId),
+    enabled: !!companyId && !!purchaseOrderId,
+  });
+}
+
+/**
+ * Fetches the dispute history and full activity timeline for an order from the
+ * dedicated split endpoint: GET /vendor-portal/orders/:id/disputes-timeline
+ */
+export function useOrderDisputesTimeline(purchaseOrderId: string) {
+  const companyId = useCompanyStore((s) => s.activeCompanyId) ?? "";
+
+  return useQuery({
+    queryKey: queryKeys.orderDisputesTimeline(companyId, purchaseOrderId),
+    queryFn: () => getOrderDisputesTimeline(purchaseOrderId),
+    enabled: !!companyId && !!purchaseOrderId,
+  });
+}
+
 export function useAcknowledgeOrder() {
   const queryClient = useQueryClient();
   const companyId = useCompanyStore((s) => s.activeCompanyId) ?? "";
@@ -89,6 +119,7 @@ export function useAcknowledgeOrder() {
       queryClient.invalidateQueries({ queryKey: queryKeys.ordersList(companyId) });
       // Acknowledgement returns a summary, not line dates or timeline evidence.
       queryClient.invalidateQueries({ queryKey: queryKeys.order(companyId, variables.purchaseOrderId), exact: true });
+      queryClient.invalidateQueries({ queryKey: queryKeys.orderDisputesTimeline(companyId, variables.purchaseOrderId) });
       toast.success("Order acknowledged");
     },
     onError: (error) => {
@@ -134,6 +165,9 @@ export function useCreateFulfillment() {
       queryClient.invalidateQueries({
         queryKey: queryKeys.order(companyId, variables.purchaseOrderId),
       });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.orderFulfillmentsReceipts(companyId, variables.purchaseOrderId),
+      });
       toast.success("Fulfillment submitted");
     },
     onError: (error) =>
@@ -161,6 +195,9 @@ export function useDispatchFulfillment() {
       queryClient.invalidateQueries({ queryKey: queryKeys.ordersList(companyId) });
       queryClient.invalidateQueries({
         queryKey: queryKeys.order(companyId, variables.purchaseOrderId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.orderFulfillmentsReceipts(companyId, variables.purchaseOrderId),
       });
       toast.success("Fulfillment marked as dispatched");
     },
@@ -246,6 +283,8 @@ export function useAcknowledgeReceiptException() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.ordersList(companyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.order(companyId, variables.purchaseOrderId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.orderFulfillmentsReceipts(companyId, variables.purchaseOrderId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.orderDisputesTimeline(companyId, variables.purchaseOrderId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.fulfillmentExceptionsList(companyId) });
       queryClient.invalidateQueries({
         queryKey: queryKeys.fulfillmentException(companyId, variables.deliveryReceiptId),
@@ -271,6 +310,8 @@ export function useDisputeReceiptException() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.ordersList(companyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.order(companyId, variables.purchaseOrderId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.orderFulfillmentsReceipts(companyId, variables.purchaseOrderId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.orderDisputesTimeline(companyId, variables.purchaseOrderId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.fulfillmentExceptionsList(companyId) });
       queryClient.invalidateQueries({
         queryKey: queryKeys.fulfillmentException(companyId, variables.deliveryReceiptId),
@@ -572,6 +613,8 @@ export function useResolveReceiptException() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.ordersList(companyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.order(companyId, variables.purchaseOrderId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.orderFulfillmentsReceipts(companyId, variables.purchaseOrderId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.orderDisputesTimeline(companyId, variables.purchaseOrderId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.fulfillmentExceptionsList(companyId) });
       queryClient.invalidateQueries({
         queryKey: queryKeys.fulfillmentException(companyId, variables.deliveryReceiptId),
@@ -754,6 +797,8 @@ export function useAcceptFinalDecision() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.ordersList(companyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.order(companyId, variables.purchaseOrderId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.orderFulfillmentsReceipts(companyId, variables.purchaseOrderId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.orderDisputesTimeline(companyId, variables.purchaseOrderId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.fulfillmentExceptionsList(companyId) });
       queryClient.invalidateQueries({
         queryKey: queryKeys.fulfillmentException(companyId, variables.deliveryReceiptId),

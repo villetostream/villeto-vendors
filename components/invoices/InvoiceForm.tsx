@@ -30,7 +30,7 @@ import { FormField } from "@/components/ui/Label";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/Select";
 import { Dialog, DialogContent } from "@/components/ui/Modal";
 import { useCreateInvoice, useUpdateInvoice } from "@/lib/hooks/useInvoices";
-import { useOrderFulfillmentExceptions } from "@/lib/hooks/useOrders";
+import { useOrderFulfillmentExceptions, useOrderFulfillmentsReceipts } from "@/lib/hooks/useOrders";
 import { formatCurrency, formatDate, formatDateTime, enrichFulfillmentsWithReceipts, cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/Spinner";
 import { DatePicker } from "@/components/ui/DatePicker";
@@ -552,19 +552,28 @@ export function InvoiceForm({ mode, invoiceId }: InvoiceFormProps) {
 
   const { data: receiptExceptions } = useOrderFulfillmentExceptions(selectedPOId);
 
+  // Prefer fulfillments & receipts from the dedicated split endpoint
+  const { data: fulfillmentsReceiptsData } = useOrderFulfillmentsReceipts(selectedPOId);
+
   const rawFulfillments = useMemo(
-    () => selectedOrderDetails?.fulfillments || selectedOrderDetails?.deliveryNotices || [],
-    [selectedOrderDetails]
+    () =>
+      fulfillmentsReceiptsData?.fulfillments ||
+      fulfillmentsReceiptsData?.deliveryNotices ||
+      selectedOrderDetails?.fulfillments ||
+      selectedOrderDetails?.deliveryNotices ||
+      [],
+    [fulfillmentsReceiptsData, selectedOrderDetails]
   );
 
   const combinedReceipts = useMemo(
     () => [
+      ...(fulfillmentsReceiptsData?.receipts || []),
       ...(selectedOrderDetails?.receiptConfirmations || []),
       ...(selectedOrderDetails?.receipts || []),
       ...(selectedOrderDetails?.deliveryReceipts || []),
       ...(receiptExceptions || []),
     ],
-    [selectedOrderDetails, receiptExceptions]
+    [fulfillmentsReceiptsData, selectedOrderDetails, receiptExceptions]
   );
 
   const fulfillments = useMemo(
