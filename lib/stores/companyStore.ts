@@ -85,6 +85,10 @@ export const queryKeys = {
   ordersList: (companyId: string) => ["vendor-portal", "orders", companyId, "list"] as const,
   orders: (companyId: string, filters = {}) => ["vendor-portal", "orders", companyId, "list", filters] as const,
   order: (companyId: string, id: string) => ["vendor-portal", "orders", companyId, "detail", id] as const,
+  orderFulfillmentsReceipts: (companyId: string, id: string) =>
+    ["vendor-portal", "orders", companyId, "fulfillments-receipts", id] as const,
+  orderDisputesTimeline: (companyId: string, id: string) =>
+    ["vendor-portal", "orders", companyId, "disputes-timeline", id] as const,
   fulfillmentExceptionsList: (companyId: string) =>
     ["vendor-portal", "fulfillment-exceptions", companyId, "list"] as const,
   fulfillmentExceptions: (companyId: string, filters = {}) =>
@@ -111,6 +115,10 @@ export const queryKeys = {
     ["vendor-network", "me", "payment-terms", filters, legalEntity] as const,
   v2PaymentTerm: (paymentTermId: string) =>
     ["vendor-network", "me", "payment-terms", paymentTermId] as const,
+  v2Sites: (params: Record<string, any> = {}) =>
+    ["vendor-network", "v2", "sites", params] as const,
+  v2Site: (siteId: string) =>
+    ["vendor-network", "v2", "sites", siteId] as const,
   priceChanges: (companyId: string, purchaseOrderId: string) =>
     ["vendor-portal", "price-changes", companyId, purchaseOrderId] as const,
   priceChangeEligibility: (companyId: string, purchaseOrderId: string) =>

@@ -182,3 +182,58 @@ export interface VendorPaymentTermsListResponse {
   };
 }
 
+// ─────────────────────────────────────────────
+// VENDOR SITES
+// ─────────────────────────────────────────────
+
+export interface VendorSiteInput {
+  id?: string;
+  code: string;
+  name: string;
+  address: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city: string;
+  stateOrProvince: string;
+  postalCode?: string;
+  countryCode: string;
+  isPrimary: boolean;
+}
+
+export interface VendorSite extends VendorSiteInput {
+  id: string;
+  vendorId?: string;
+  vendorName?: string;
+  companyId?: string;
+  companyName?: string;
+  isAttachedToEntity?: boolean;
+  isAssignedToLegalEntity?: boolean;
+  legalEntityCount?: number;
+  legalEntities?: Array<{
+    legalEntityId: string;
+    legalName: string;
+  }>;
+  status?: "active" | "inactive" | string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateVendorSitesPayload {
+  sites: VendorSiteInput[];
+}
+
+export interface UpdateVendorSitePayload {
+  code?: string;
+  name?: string;
+  address?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  stateOrProvince?: string;
+  postalCode?: string;
+  countryCode?: string;
+  isPrimary?: boolean;
+  status?: "active" | "inactive" | string;
+}
+
+

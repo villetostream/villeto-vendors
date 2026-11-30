@@ -17,6 +17,8 @@ import {
   FulfillmentExceptionDetail,
   FulfillmentExceptionFilters,
   FulfillmentExceptionListItem,
+  FulfillmentsReceiptsResponse,
+  DisputesTimelineResponse,
   Order,
   OrderFilters,
   OrderLineItem,
@@ -50,6 +52,33 @@ export async function getOrders(filters: OrderFilters = {}): Promise<OrderListWi
 export async function getOrder(purchaseOrderId: string): Promise<Order> {
   const { data } = await apiClient.get<ApiEnvelope<Order>>(
     `/vendor-portal/orders/${encodeURIComponent(purchaseOrderId)}`
+  );
+  return data.data;
+}
+
+/**
+ * GET /vendor-portal/orders/:purchaseOrderId/fulfillments-receipts
+ * Returns all fulfillments (shipments) and delivery receipts for the order.
+ * Separated from the main order detail to keep payloads lean.
+ */
+export async function getOrderFulfillmentsReceipts(
+  purchaseOrderId: string
+): Promise<FulfillmentsReceiptsResponse> {
+  const { data } = await apiClient.get<ApiEnvelope<FulfillmentsReceiptsResponse>>(
+    `/vendor-portal/orders/${encodeURIComponent(purchaseOrderId)}/fulfillments-receipts`
+  );
+  return data.data;
+}
+
+/**
+ * GET /vendor-portal/orders/:purchaseOrderId/disputes-timeline
+ * Returns the full dispute history and chronological activity timeline for the order.
+ */
+export async function getOrderDisputesTimeline(
+  purchaseOrderId: string
+): Promise<DisputesTimelineResponse> {
+  const { data } = await apiClient.get<ApiEnvelope<DisputesTimelineResponse>>(
+    `/vendor-portal/orders/${encodeURIComponent(purchaseOrderId)}/disputes-timeline`
   );
   return data.data;
 }

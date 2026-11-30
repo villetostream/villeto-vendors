@@ -171,6 +171,47 @@ export default function ReviewPage() {
             </div>
           </div>
 
+          {/* Business Sites */}
+          {store.sites && store.sites.length > 0 && (
+            <div className="rounded-xl border border-border p-5 mb-5">
+              <p className="text-sm font-semibold mb-3">Business Site(s)</p>
+              <div className="space-y-3">
+                {store.sites.map((site, idx) => (
+                  <div
+                    key={`${site.code}-${idx}`}
+                    className="p-3.5 rounded-lg border border-border/50 bg-slate-50/50 flex items-center justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-xs font-semibold text-foreground">
+                          {site.code}
+                        </span>
+                        {site.isPrimary && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#E8FAF6] text-[#00A88F] border border-[#B2EFE5]">
+                            Primary
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm font-semibold text-foreground truncate">
+                        {site.name}
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {[
+                          site.address || site.addressLine1,
+                          site.city,
+                          site.stateOrProvince,
+                          site.countryCode,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Documents */}
           {uploadedDocs.length > 0 && (
             <div className="rounded-xl border border-border p-5 mb-5">

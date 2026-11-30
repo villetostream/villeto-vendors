@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Eye, EyeOff, ArrowRight } from "lucide-react";
 import { VilletoLogo } from "@/components/shared/VilletoLogo";
+import { PortalOverviewPanel } from "@/components/shared/PortalOverviewPanel";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/Label";
@@ -179,76 +180,97 @@ function LoginContent() {
 
   return (
     <div className="min-h-screen onboarding-bg flex flex-col relative overflow-hidden">
-      <div className="pointer-events-none absolute bottom-0 left-0 w-48 h-48 opacity-30"
-        style={{ backgroundImage: "linear-gradient(rgba(43,185,176,0.15) 1px, transparent 1px), linear-gradient(90deg, rgba(43,185,176,0.15) 1px, transparent 1px)", backgroundSize: "16px 16px" }} />
-      <div className="pointer-events-none absolute bottom-0 right-0 w-48 h-48 opacity-30"
-        style={{ backgroundImage: "linear-gradient(rgba(43,185,176,0.15) 1px, transparent 1px), linear-gradient(90deg, rgba(43,185,176,0.15) 1px, transparent 1px)", backgroundSize: "16px 16px" }} />
+      {/* Decorative corner grids + soft ambient accents */}
+      <div
+        className="pointer-events-none absolute -top-24 -right-24 w-96 h-96 rounded-full bg-primary/10 blur-3xl"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-[#1a2a3a]/8 blur-3xl"
+        aria-hidden="true"
+      />
+      <div className="pointer-events-none absolute bottom-0 left-0 w-48 h-48 opacity-35"
+        style={{ backgroundImage: "linear-gradient(rgba(43,185,176,0.18) 1px, transparent 1px), linear-gradient(90deg, rgba(43,185,176,0.18) 1px, transparent 1px)", backgroundSize: "16px 16px" }} />
+      <div className="pointer-events-none absolute bottom-0 right-0 w-48 h-48 opacity-35"
+        style={{ backgroundImage: "linear-gradient(rgba(43,185,176,0.18) 1px, transparent 1px), linear-gradient(90deg, rgba(43,185,176,0.18) 1px, transparent 1px)", backgroundSize: "16px 16px" }} />
 
-      <header className="relative z-10 px-6 py-5">
+      <header className="relative z-10 px-6 py-5 max-w-6xl w-full mx-auto flex items-center justify-between">
         <VilletoLogo size="md" />
+        <span className="hidden sm:inline-flex items-center text-xs font-medium text-[#4a6275]">
+          Enterprise Supplier &amp; Procurement Network
+        </span>
       </header>
 
-      <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-16">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-border/50 p-8">
-          <h1 className="text-2xl font-bold text-foreground text-center mb-1">
-            {isInvited ? "Accept Invitation" : "Sign in as a Vendor"}
-          </h1>
-          <p className="text-sm text-muted-foreground text-center mb-8">
-            {isInvited 
-              ? `Logging in to accept invitation from ${inviteCompany}` 
-              : "Enter your credentials to access your vendor account"}
-          </p>
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 sm:px-6 pb-12 pt-4">
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-10 lg:gap-12 items-center">
+          <div className="order-2 lg:order-1">
+            <PortalOverviewPanel
+              variant="login"
+              invitedByCompany={inviteCompany ?? undefined}
+            />
+          </div>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-            <FormField label="Email Address" required error={errors.email?.message}>
-              <Input
-                type="email"
-                placeholder="Enter email address"
-                error={!!errors.email}
-                autoComplete="email"
-                readOnly={!!inviteEmail}
-                className={cn(!!inviteEmail && "bg-muted/50 cursor-default")}
-                {...register("email")}
-              />
-            </FormField>
+          <div className="order-1 lg:order-2 w-full max-w-md mx-auto lg:ml-auto bg-white/95 backdrop-blur-sm rounded-2xl shadow-md shadow-[#0f1d2b]/5 border border-white p-8">
+            <h1 className="text-2xl font-bold text-foreground text-center mb-1">
+              {isInvited ? "Accept Invitation" : "Sign in as a Vendor"}
+            </h1>
+            <p className="text-sm text-muted-foreground text-center mb-8">
+              {isInvited 
+                ? `Logging in to accept invitation from ${inviteCompany}` 
+                : "Enter your credentials to access your vendor account"}
+            </p>
 
-            <FormField label="Password" required error={errors.password?.message}>
-              <div className="relative">
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+              <FormField label="Email Address" required error={errors.email?.message}>
                 <Input
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Enter password"
-                  error={!!errors.password}
-                  autoComplete="current-password"
-                  {...register("password")}
+                  type="email"
+                  placeholder="Enter email address"
+                  error={!!errors.email}
+                  autoComplete="email"
+                  readOnly={!!inviteEmail}
+                  className={cn(!!inviteEmail && "bg-muted/50 cursor-default")}
+                  {...register("email")}
                 />
-                <button
-                  type="button"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  onClick={() => setShowPassword((v) => !v)}
-                >
-                  {showPassword ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
-                </button>
-              </div>
-              <div className="flex justify-end mt-1.5">
-                <Link href="/auth/forgot-password" className="text-xs text-primary hover:underline">
-                  Forgot password?
-                </Link>
-              </div>
-            </FormField>
+              </FormField>
 
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              disabled={isFormIncomplete || isSubmitting || loginMutation.isPending || isNavigating}
-              loading={isSubmitting || loginMutation.isPending || isNavigating}
-              className="w-full mt-2"
-            >
-              Login
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </form>
+              <FormField label="Password" required error={errors.password?.message}>
+                <div className="relative">
+                  <Input
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Enter password"
+                    error={!!errors.password}
+                    autoComplete="current-password"
+                    {...register("password")}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    {showPassword ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
+                  </button>
+                </div>
+                <div className="flex justify-end mt-1.5">
+                  <Link href="/auth/forgot-password" className="text-xs text-primary hover:underline">
+                    Forgot password?
+                  </Link>
+                </div>
+              </FormField>
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                disabled={isFormIncomplete || isSubmitting || loginMutation.isPending || isNavigating}
+                loading={isSubmitting || loginMutation.isPending || isNavigating}
+                className="w-full mt-2"
+              >
+                Login
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </form>
+          </div>
         </div>
       </main>
     </div>

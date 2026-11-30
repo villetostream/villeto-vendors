@@ -12,6 +12,8 @@ const PATHNAME_TO_STEP: Record<string, string> = {
   "/onboarding/business-identity": "business-identity",
   "/onboarding/banking": "banking",
   "/onboarding/payment-terms": "payment-terms",
+  "/onboarding/sites": "sites",
+  "/onboarding/other-sites": "sites",
   "/onboarding/documents": "documents",
   "/onboarding/review": "review",
 };
@@ -57,7 +59,16 @@ export function LayoutStepper() {
       company?.status === "rejected" ||
       authUser?.approvalStatus === "rejected");
 
-  const validSteps = ["business-identity", "verification", "banking", "payment-terms", "documents", "review"];
+  const validSteps = [
+    "business-identity",
+    "verification",
+    "banking",
+    "payment-terms",
+    "sites",
+    "other-sites",
+    "documents",
+    "review",
+  ];
   
   if (!step || !validSteps.includes(step)) return null;
 
@@ -71,6 +82,7 @@ export function LayoutStepper() {
     }
     customSteps.push({ key: "banking", label: "Banking Details" });
     customSteps.push({ key: "payment-terms", label: "Payment term" });
+    customSteps.push({ key: "sites", label: "Other Sites" });
     if (v2Store.onboardingStatus.documentsRequired) {
       customSteps.push({ key: "documents", label: "Document Upload" });
     }

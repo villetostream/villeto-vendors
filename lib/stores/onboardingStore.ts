@@ -11,6 +11,7 @@ import {
   BankingDetailsForm,
   DocumentType,
   OnboardingMode,
+  VendorSiteInput,
 } from "@/lib/types";
 
 
@@ -18,6 +19,7 @@ export type OnboardingStep =
   | "business-identity"
   | "banking"
   | "payment-terms"
+  | "sites"
   | "documents"
   | "review";
 
@@ -82,6 +84,7 @@ interface OnboardingState {
   businessIdentity: Partial<BusinessIdentityForm>;
   banking: Partial<BankingDetailsForm & { bank_code: string }>;
   paymentTerms?: PaymentTermsData | null;
+  sites: VendorSiteInput[];
   documents: DocumentState[];
 
   // Verification results
@@ -99,6 +102,7 @@ interface OnboardingState {
     matchScore: number
   ) => void;
   savePaymentTerms: (data: PaymentTermsData) => void;
+  saveSites: (sites: VendorSiteInput[]) => void;
   updateDocument: (type: DocumentType, update: Partial<DocumentState>) => void;
   /** Hydrate store after login — fills vendor identity + any partial step data from the session */
   hydrateFromSession: (session: {
@@ -168,6 +172,7 @@ const STEPS: OnboardingStep[] = [
   "business-identity",
   "banking",
   "payment-terms",
+  "sites",
   "documents",
   "review",
 ];
@@ -199,6 +204,8 @@ export const useOnboardingStore = create<OnboardingState>()(
       legalBusinessName: null,
       businessIdentity: {},
       banking: {},
+      paymentTerms: null,
+      sites: [],
       documents: DEFAULT_DOCUMENTS,
       bankResolvedName: null,
       bankMatchScore: null,
@@ -231,6 +238,12 @@ export const useOnboardingStore = create<OnboardingState>()(
       savePaymentTerms: (data) =>
         set({
           paymentTerms: data,
+          currentStep: "sites",
+        }),
+
+      saveSites: (sites) =>
+        set({
+          sites,
           currentStep: "documents",
         }),
 

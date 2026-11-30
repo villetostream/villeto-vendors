@@ -3,7 +3,7 @@
 import { use, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useCompanyOnboardingStore } from "@/lib/stores/companyOnboardingStore";
-import { useSubmitV2Onboarding, useMyCompany } from "@/lib/hooks/useVendorNetwork";
+import { useSubmitV2Onboarding, useMyCompany, useVendorSites } from "@/lib/hooks/useVendorNetwork";
 import { Button } from "@/components/ui/Button";
 import { CheckCircle2, Check, ArrowRight, Edit3, AlertCircle, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -26,6 +26,9 @@ export default function V2ReviewPage({ params }: { params: Promise<{ companyId: 
   const store = useCompanyOnboardingStore();
   const submitMutation = useSubmitV2Onboarding();
   const { data: company } = useMyCompany(companyId);
+  const { data: existingSites = [] } = useVendorSites({ companyId });
+  const reviewSites =
+    store.sites && store.sites.length > 0 ? store.sites : existingSites;
   const authUser = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
   const [mounted, setMounted] = useState(false);
@@ -251,6 +254,61 @@ export default function V2ReviewPage({ params }: { params: Promise<{ companyId: 
                   </div>
                 )}
               </div>
+            </div>
+
+            {/* Business Site(s) Card */}
+            <div className="border border-border/60 rounded-xl p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h4 className="text-muted-foreground font-medium">Business Site(s)</h4>
+                {!isApproved && (
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/onboarding/${companyId}/sites`)}
+                    className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1.5"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" /> Edit
+                  </button>
+                )}
+              </div>
+              <div className="h-px w-full bg-border/40 mb-4" />
+              {reviewSites.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No business sites recorded</p>
+              ) : (
+                <div className="space-y-3">
+                  {reviewSites.map((site, idx) => (
+                    <div
+                      key={`${site.code}-${idx}`}
+                      className="p-3.5 rounded-lg border border-border/50 bg-slate-50/50 flex items-center justify-between"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs font-semibold text-foreground">
+                            {site.code}
+                          </span>
+                          {site.isPrimary && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#E8FAF6] text-[#00A88F] border border-[#B2EFE5]">
+                              Primary
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm font-semibold text-foreground truncate">
+                          {site.name}
+                        </p>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {[
+                            site.address || site.addressLine1,
+                            site.city,
+                            site.stateOrProvince,
+                            site.countryCode,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Documents Card */}

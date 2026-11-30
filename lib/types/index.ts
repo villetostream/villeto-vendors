@@ -409,6 +409,27 @@ export interface DeliveryReceiptLineItem {
   notes?: string | null;
 }
 
+// ─────────────────────────────────────────────
+// NEW SPLIT ENDPOINTS
+// /vendor-portal/orders/:id/fulfillments-receipts
+// /vendor-portal/orders/:id/disputes-timeline
+// ─────────────────────────────────────────────
+
+export interface FulfillmentsReceiptsResponse {
+  purchaseOrderId: string;
+  legalEntity: OrderLegalEntityRef;
+  fulfillments: Fulfillment[];
+  deliveryNotices: Fulfillment[];
+  receipts: FulfillmentExceptionDetail[];
+}
+
+export interface DisputesTimelineResponse {
+  purchaseOrderId: string;
+  legalEntity: OrderLegalEntityRef;
+  disputes: FulfillmentExceptionDetail[];
+  timeline: TimelineEvent[];
+}
+
 export interface FulfillmentExceptionListItem {
   deliveryReceiptId: string;
   receiptNumber: string;

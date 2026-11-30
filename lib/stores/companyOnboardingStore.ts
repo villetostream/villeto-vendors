@@ -9,6 +9,7 @@ import {
   V2OnboardingStatus,
   V2BusinessIdentity,
   BankAccountOption,
+  VendorSiteInput,
 } from "@/lib/types";
 
 export interface PaymentTermsData {
@@ -30,6 +31,7 @@ export type CompanyOnboardingStep =
   | "businessIdentity"
   | "banking"
   | "paymentTerms"
+  | "sites"
   | "documents";
 
 interface CompanyOnboardingState {
@@ -43,6 +45,7 @@ interface CompanyOnboardingState {
   savedBankAccounts: BankAccountOption[];
   bankingDetails: { bankName: string; accountNumber: string; accountName: string; bankCode?: string; } | null;
   paymentTerms: PaymentTermsData | null;
+  sites: VendorSiteInput[];
   uploadedDocuments: { id: string; name: string; url?: string }[];
 
   /**
@@ -60,6 +63,7 @@ interface CompanyOnboardingState {
   setSavedBankAccounts: (accounts: BankAccountOption[]) => void;
   saveBankingDetailsLocally: (details: { bankName: string; accountNumber: string; accountName: string; bankCode?: string; }) => void;
   savePaymentTermsLocally: (terms: PaymentTermsData) => void;
+  saveSitesLocally: (sites: VendorSiteInput[]) => void;
   setUploadedDocumentsLocally: (docs: { id: string; name: string; url?: string }[]) => void;
   markStepSaved: (step: CompanyOnboardingStep, fingerprint: string) => void;
   reset: () => void;
@@ -90,6 +94,7 @@ export const useCompanyOnboardingStore = create<CompanyOnboardingState>()(
 
       bankingDetails: null,
       paymentTerms: null,
+      sites: [],
       uploadedDocuments: [],
       savedFingerprints: {},
 
@@ -106,6 +111,7 @@ export const useCompanyOnboardingStore = create<CompanyOnboardingState>()(
             savedBankAccounts: [],
             bankingDetails: null,
             paymentTerms: null,
+            sites: [],
             uploadedDocuments: [],
             savedFingerprints: {},
           };
@@ -118,6 +124,7 @@ export const useCompanyOnboardingStore = create<CompanyOnboardingState>()(
       setSavedBankAccounts: (accounts) => set({ savedBankAccounts: accounts }),
       saveBankingDetailsLocally: (details) => set({ bankingDetails: details }),
       savePaymentTermsLocally: (terms) => set({ paymentTerms: terms }),
+      saveSitesLocally: (sites) => set({ sites }),
       setUploadedDocumentsLocally: (docs) => set({ uploadedDocuments: docs }),
       markStepSaved: (step, fp) =>
         set((state) => ({ savedFingerprints: { ...state.savedFingerprints, [step]: fp } })),

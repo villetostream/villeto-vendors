@@ -15,6 +15,10 @@ import {
   SaveCompanyPaymentTermPayload,
   VendorPaymentTermSubmission,
   VendorPaymentTermsListResponse,
+  VendorSite,
+  VendorSiteInput,
+  CreateVendorSitesPayload,
+  UpdateVendorSitePayload,
 } from "@/lib/types";
 
 // ─────────────────────────────────────────────
@@ -299,4 +303,68 @@ export async function getVendorPaymentTermById(
   );
   return data?.data ?? data;
 }
+
+// ─────────────────────────────────────────────
+// VENDOR SITES
+// ─────────────────────────────────────────────
+
+export async function getVendorSites(params?: {
+  companyId?: string;
+  legalEntityId?: string;
+  status?: string;
+  isPrimary?: boolean;
+  assignment?: string;
+  page?: number;
+  limit?: number;
+}): Promise<VendorSite[]> {
+  const { data } = await apiClient.get("/vendor-network/v2/me/sites", { params });
+  const rawList = Array.isArray(data?.data?.data)
+    ? data.data.data
+    : Array.isArray(data?.data?.sites)
+    ? data.data.sites
+    : Array.isArray(data?.data)
+    ? data.data
+    : Array.isArray(data)
+    ? data
+    : [];
+  return rawList;
+}
+
+export async function getVendorSite(siteId: string): Promise<VendorSite | null> {
+  const { data } = await apiClient.get(
+    `/vendor-network/v2/me/sites/${encodeURIComponent(siteId)}`
+  );
+  return data?.data ?? null;
+}
+
+export async function createVendorSites(
+  companyId: string,
+  payload: CreateVendorSitesPayload
+): Promise<VendorSite[]> {
+  const { data } = await apiClient.post(
+    `/vendor-network/v2/me/companies/${encodeURIComponent(companyId)}/sites`,
+    payload
+  );
+  const rawList = Array.isArray(data?.data?.sites)
+    ? data.data.sites
+    : Array.isArray(data?.data)
+    ? data.data
+    : Array.isArray(data)
+    ? data
+    : [];
+  return rawList;
+}
+
+export async function updateVendorSite(
+  companyId: string,
+  siteId: string,
+  payload: UpdateVendorSitePayload
+): Promise<VendorSite> {
+  const { data } = await apiClient.patch(
+    `/vendor-network/v2/me/companies/${encodeURIComponent(companyId)}/sites/${encodeURIComponent(siteId)}`,
+    payload
+  );
+  return data?.data ?? data;
+}
+
 
