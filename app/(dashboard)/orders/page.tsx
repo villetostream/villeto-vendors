@@ -10,6 +10,7 @@ import { useCompany } from "@/lib/hooks/useCompany";
 import { OrderStatusBadge, DeliveryStatusBadge } from "@/components/ui/StatusBadge";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/Spinner";
+import { ScrollableTabs } from "@/components/ui/ScrollableTabs";
 import { formatCurrency, cn } from "@/lib/utils";
 import { DeliveryOutcome, ExceptionResolutionStatus, OrderStatus } from "@/lib/types";
 
@@ -107,23 +108,12 @@ export default function OrdersPage() {
 
       <div className="flex-1 min-h-0 flex flex-col bg-white rounded-2xl border border-dashboard-border overflow-hidden">
         <div className="shrink-0 flex flex-col gap-3 px-5 pt-4 pb-3 border-b border-dashboard-border sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-0 bg-white">
-          <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
-            {STATUS_TABS.map((tab) => (
-              <button
-                key={tab.value}
-                onClick={() => setActiveTab(tab.value)}
-                aria-current={activeTab === tab.value ? "true" : undefined}
-                className={cn(
-                  "px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors",
-                  activeTab === tab.value
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <ScrollableTabs
+            tabs={STATUS_TABS}
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            ariaLabel="Order status filters"
+          />
           <div className="flex items-center gap-2 shrink-0 pb-2 flex-wrap">
             <label htmlFor="delivery-outcome-filter" className="sr-only">
               Filter by delivery outcome

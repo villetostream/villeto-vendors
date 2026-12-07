@@ -21,6 +21,12 @@ import {
   getVendorSite,
   createVendorSites,
   updateVendorSite,
+  getMyCompanyLegalEntities,
+  getMyCompanyDocuments,
+  getLegalEntityInvitations,
+  getLegalEntityInvitationDetail,
+  acceptLegalEntityInvitation,
+  declineLegalEntityInvitation,
 } from "@/lib/api/vendor-network";
 import {
   AcceptCompanyPayload,
@@ -149,11 +155,19 @@ export function useVerifyVendor() {
 export function useSaveV2BankingDetails() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ companyId, payload }: { companyId: string; payload: any }) =>
-      saveV2BankingDetails(companyId, payload),
+    mutationFn: ({
+      companyId,
+      payload,
+      legalEntityId,
+    }: {
+      companyId: string;
+      payload: any;
+      legalEntityId?: string;
+    }) => saveV2BankingDetails(companyId, payload, legalEntityId),
     onSuccess: (_, { companyId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.v2Onboarding(companyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2BankAccounts() });
+      queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "entity-invitations"] });
     },
   });
 }
@@ -204,14 +218,17 @@ export function useSaveCompanyPaymentTerm() {
     mutationFn: ({
       companyId,
       payload,
+      legalEntityId,
     }: {
       companyId: string;
       payload: SaveCompanyPaymentTermPayload;
-    }) => saveCompanyPaymentTerm(companyId, payload),
+      legalEntityId?: string;
+    }) => saveCompanyPaymentTerm(companyId, payload, legalEntityId),
     onSuccess: (_, { companyId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.v2PaymentTerms() });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2Company(companyId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2Onboarding(companyId) });
+      queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "entity-invitations"] });
     },
   });
 }
@@ -235,10 +252,10 @@ export function useVendorSites(params?: {
   });
 }
 
-export function useVendorSite(siteId: string) {
+export function useVendorSite(siteId: string, legalEntityId?: string) {
   return useQuery({
-    queryKey: queryKeys.v2Site(siteId),
-    queryFn: () => getVendorSite(siteId),
+    queryKey: queryKeys.v2Site(siteId, legalEntityId),
+    queryFn: () => getVendorSite(siteId, legalEntityId),
     enabled: !!siteId,
   });
 }
@@ -276,6 +293,115 @@ export function useUpdateVendorSite() {
     onSuccess: (_, { companyId }) => {
       queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "sites"] });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2Company(companyId) });
+    },
+  });
+}
+
+// ─────────────────────────────────────────────
+// VENDOR LEGAL ENTITIES HOOKS (V2)
+// ─────────────────────────────────────────────
+
+export function useMyCompanyLegalEntities(
+  companyId: string,
+  params?: {
+    page?: number;
+    limit?: number;
+    legalName?: string;
+  },
+  options?: { enabled?: boolean }
+) {
+  return useQuery({
+    queryKey: queryKeys.v2LegalEntities(companyId, params || {}),
+    queryFn: () => getMyCompanyLegalEntities(companyId, params),
+    enabled: Boolean(companyId) && (options?.enabled ?? true),
+    staleTime: 1000 * 30,
+  });
+}
+
+// ─────────────────────────────────────────────
+// VENDOR DOCUMENT LIBRARY HOOKS (V2)
+// ─────────────────────────────────────────────
+
+export function useMyCompanyDocuments(
+  companyId: string,
+  params?: {
+    page?: number;
+    limit?: number;
+    legalEntityId?: string;
+  },
+  options?: { enabled?: boolean }
+) {
+  return useQuery({
+    queryKey: queryKeys.v2Documents(companyId, params || {}),
+    queryFn: () => getMyCompanyDocuments(companyId, params),
+    enabled: Boolean(companyId) && (options?.enabled ?? true),
+  });
+}
+
+// ─────────────────────────────────────────────
+// VENDOR LEGAL-ENTITY INVITATIONS HOOKS (V2)
+// ─────────────────────────────────────────────
+
+export function useLegalEntityInvitations(
+  params?: { page?: number; limit?: number },
+  legalEntityId?: string,
+  options?: { enabled?: boolean }
+) {
+  return useQuery({
+    queryKey: queryKeys.v2EntityInvitations(params || {}, legalEntityId),
+    queryFn: () => getLegalEntityInvitations(params, legalEntityId),
+    enabled: options?.enabled ?? true,
+    staleTime: 1000 * 30,
+  });
+}
+
+export function useLegalEntityInvitationDetail(
+  relationshipId: string,
+  options?: { enabled?: boolean }
+) {
+  return useQuery({
+    queryKey: queryKeys.v2EntityInvitationDetail(relationshipId),
+    queryFn: () => getLegalEntityInvitationDetail(relationshipId),
+    enabled: Boolean(relationshipId) && (options?.enabled ?? true),
+  });
+}
+
+export function useAcceptLegalEntityInvitation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      relationshipId,
+      confirm = true,
+      legalEntityId,
+    }: {
+      relationshipId: string;
+      confirm?: boolean;
+      legalEntityId?: string;
+    }) => acceptLegalEntityInvitation(relationshipId, { confirm }, legalEntityId),
+    onSuccess: (_, { relationshipId }) => {
+      queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "entity-invitations"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.v2EntityInvitationDetail(relationshipId) });
+      queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "companies"] });
+    },
+  });
+}
+
+export function useDeclineLegalEntityInvitation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      relationshipId,
+      reason,
+      legalEntityId,
+    }: {
+      relationshipId: string;
+      reason: string;
+      legalEntityId?: string;
+    }) => declineLegalEntityInvitation(relationshipId, { reason }, legalEntityId),
+    onSuccess: (_, { relationshipId }) => {
+      queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "entity-invitations"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.v2EntityInvitationDetail(relationshipId) });
+      queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "companies"] });
     },
   });
 }

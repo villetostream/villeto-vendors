@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/Spinner";
+import { EntityInvitationBanner } from "@/components/dashboard/EntityInvitationBanner";
 import { V2CompanyRelationship } from "@/lib/types";
 
 /* ── Helpers ────────────────────────────────── */
@@ -143,6 +144,9 @@ export default function CompaniesPage() {
           Companies you're connected to as a vendor partner.
         </p>
       </div>
+
+      {/* Global Legal-Entity Invitations Inbox (accessible even before completing onboarding) */}
+      <EntityInvitationBanner />
 
       {/* ── Summary Cards ──────────────────────── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

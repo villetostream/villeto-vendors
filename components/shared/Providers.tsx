@@ -76,6 +76,7 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
           companyId: match?.companyId,
           companyName: match?.companyName,
           status: match?.status || profile.status,
+          lifecycleStatus: match?.lifecycleStatus || (profile as any)?.lifecycleStatus || null,
           approvalStatus: effApproval,
           onboardingStatus: effOnboarding,
           decisionNote: note,

@@ -13,6 +13,7 @@ import { OrderStatusBadge, DeliveryStatusBadge } from "@/components/ui/StatusBad
 import { StatCardSkeleton, TableSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/Spinner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
+import { EntityInvitationBanner } from "@/components/dashboard/EntityInvitationBanner";
 import { formatCurrency } from "@/lib/utils";
 import { SummaryFilters } from "@/lib/types";
 
@@ -50,7 +51,7 @@ const RECENT_ORDERS_COLUMNS = ["PO Number", "Line Items", "Currency", "Total Amo
 export default function DashboardPage() {
   const router = useRouter();
   const companyId = useCompanyStore((s) => s.activeCompanyId) ?? "";
-  const { activeCompany } = useCompany();
+  const { activeCompany, activeLegalEntity, legalEntities } = useCompany();
 
   const [currency, setCurrency] = useState("NGN");
 
@@ -70,10 +71,7 @@ export default function DashboardPage() {
   });
 
   const orders = summary?.recentOrders ?? [];
-  const activeRecentCount = orders.filter(
-    (o) => !["closed", "cancelled"].includes(o.status)
-  ).length;
-  const activePOsCount = Math.max(summary?.activePurchaseOrders ?? 0, activeRecentCount);
+  const activePOsCount = summary?.activePurchaseOrders ?? 0;
 
   // Fallback to update currency to the first order's currency if NGN is just a default
   useEffect(() => {
@@ -93,6 +91,19 @@ export default function DashboardPage() {
             <span className="font-medium text-foreground">
               {activeCompany?.companyName ?? "your company"}
             </span>
+            {activeLegalEntity &&
+              (activeLegalEntity.displayName || activeLegalEntity.legalName) &&
+              (activeLegalEntity.displayName || activeLegalEntity.legalName)
+                .trim()
+                .toLowerCase() !==
+                (activeCompany?.companyName ?? "").trim().toLowerCase() && (
+                <>
+                  {" "}·{" "}
+                  <span className="font-medium text-[#00B29A]">
+                    {activeLegalEntity.displayName || activeLegalEntity.legalName}
+                  </span>
+                </>
+              )}
             .
           </p>
         </div>
@@ -116,6 +127,9 @@ export default function DashboardPage() {
           </Button>
         </div>
       </div>
+
+      {/* Real Legal-Entity Invitations Banner (renders only when pending invitations exist) */}
+      <EntityInvitationBanner companyId={companyId || undefined} />
 
       {/* Stats grid */}
       {summaryLoading ? (

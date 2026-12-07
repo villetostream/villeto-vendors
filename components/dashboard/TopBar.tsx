@@ -2,6 +2,7 @@
 
 import { Menu } from "lucide-react";
 import { CompanySwitcher } from "@/components/dashboard/CompanySwitcher";
+import { LegalEntitySwitcher } from "@/components/dashboard/LegalEntitySwitcher";
 import { NotificationBell } from "@/components/dashboard/NotificationBell";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { useCompanyStore } from "@/lib/stores/companyStore";
@@ -37,6 +38,7 @@ export function TopBar({ onMenuClick }: TopBarProps) {
         </button>
 
         <CompanySwitcher />
+        <LegalEntitySwitcher />
       </div>
 
       {/* Right side */}

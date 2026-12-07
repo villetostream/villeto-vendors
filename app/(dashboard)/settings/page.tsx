@@ -38,6 +38,7 @@ import {
   useVendorSites,
   useCreateVendorSites,
   useUpdateVendorSite,
+  useMyCompanyDocuments,
 } from "@/lib/hooks/useVendorNetwork";
 import {
   saveV2BankingDetails,
@@ -109,6 +110,7 @@ const DOC_CONFIGS = [
 export default function SettingsPage() {
   const queryClient = useQueryClient();
   const activeCompanyId = useCompanyStore((s) => s.activeCompanyId);
+  const activeLegalEntityId = useCompanyStore((s) => s.activeLegalEntityId);
 
   const { data: companiesData, isLoading: isLoadingCompanies } = useMyCompanies({});
   const companies: V2CompanyRelationship[] = Array.isArray(companiesData?.data)
@@ -564,9 +566,36 @@ export default function SettingsPage() {
   };
 
   // ─────────────────────────────────────────────
+  // TAB 3: Document Library (V2)
+  // ─────────────────────────────────────────────
+  const [docEntityScope, setDocEntityScope] = useState<"all" | "current">("all");
+  const { data: v2DocumentsRes, isLoading: isLoadingV2Docs } = useMyCompanyDocuments(
+    companyId,
+    {
+      page: 1,
+      limit: 50,
+      ...(docEntityScope === "current" && activeLegalEntityId
+        ? { legalEntityId: activeLegalEntityId }
+        : {}),
+    },
+    { enabled: Boolean(companyId) }
+  );
+  const v2Documents = v2DocumentsRes?.data || [];
+
+  // ─────────────────────────────────────────────
   // TAB 5: Business Sites
   // ─────────────────────────────────────────────
-  const { data: vendorSites = [], isLoading: isLoadingSites } = useVendorSites({ companyId });
+  const [siteAssignmentFilter, setSiteAssignmentFilter] = useState<"all" | "assigned" | "unassigned">("all");
+  const [siteStatusFilter, setSiteStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [inactivatingSite, setInactivatingSite] = useState<VendorSite | null>(null);
+  const [inactivationReason, setInactivationReason] = useState("");
+
+  const { data: vendorSites = [], isLoading: isLoadingSites } = useVendorSites({
+    companyId,
+    ...(activeLegalEntityId ? { legalEntityId: activeLegalEntityId } : {}),
+    ...(siteAssignmentFilter !== "all" ? { assignment: siteAssignmentFilter } : {}),
+    ...(siteStatusFilter !== "all" ? { status: siteStatusFilter } : {}),
+  });
   const [isSiteModalOpen, setIsSiteModalOpen] = useState(false);
   const [editingSite, setEditingSite] = useState<VendorSite | null>(null);
   const [activeSettingsSiteTab, setActiveSettingsSiteTab] = useState<number>(0);
@@ -619,6 +648,35 @@ export default function SettingsPage() {
         s.countryCode.trim()
     );
   }, [settingsSiteEntries]);
+
+  const handleConfirmInactivateSite = async () => {
+    if (!inactivatingSite || !companyId) return;
+    if (!inactivationReason.trim()) {
+      toast.error("Please provide a reason for deactivating this site.");
+      return;
+    }
+    try {
+      await updateSiteMutation.mutateAsync({
+        companyId,
+        siteId: inactivatingSite.vendorSiteId || inactivatingSite.id,
+        payload: {
+          status: "inactive",
+          inactivationReason: inactivationReason.trim(),
+        },
+      });
+      toast.success(`Site "${inactivatingSite.name}" has been deactivated.`);
+      setInactivatingSite(null);
+      setInactivationReason("");
+    } catch (err: any) {
+      if (err?.code === "VENDOR_PRIMARY_SITE_REPLACEMENT_REQUIRED") {
+        toast.error(
+          "You cannot deactivate your primary site without designating a replacement primary site first."
+        );
+        return;
+      }
+      toast.error(err?.message || "Failed to deactivate site.");
+    }
+  };
 
   const openAddSiteModal = () => {
     setEditingSite(null);
@@ -1323,6 +1381,109 @@ export default function SettingsPage() {
               })}
             </div>
           </div>
+
+          {/* ── V2 Document Library (Reusable across Legal Entities) ── */}
+          <div className="bg-white rounded-2xl border border-border p-6 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-foreground">Document Library</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Canonical onboarding and legal-entity documents linked to {selectedCompany?.companyName}.
+                </p>
+              </div>
+              {activeLegalEntityId && (
+                <div className="inline-flex rounded-xl border border-border p-0.5 bg-slate-50 self-start">
+                  <button
+                    type="button"
+                    onClick={() => setDocEntityScope("all")}
+                    className={cn(
+                      "px-3 py-1 text-xs font-medium rounded-lg transition-colors cursor-pointer",
+                      docEntityScope === "all"
+                        ? "bg-white text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    All Company Docs
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDocEntityScope("current")}
+                    className={cn(
+                      "px-3 py-1 text-xs font-medium rounded-lg transition-colors cursor-pointer",
+                      docEntityScope === "current"
+                        ? "bg-white text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Current Legal Entity
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {isLoadingV2Docs ? (
+              <div className="py-8 flex items-center justify-center gap-2 text-muted-foreground text-xs">
+                <Spinner className="h-4 w-4" /> Loading document library...
+              </div>
+            ) : v2Documents.length === 0 ? (
+              <p className="text-xs text-muted-foreground py-6 text-center border border-dashed border-border rounded-xl">
+                No documents found for this filter.
+              </p>
+            ) : (
+              <div className="divide-y divide-border/70 border border-border rounded-xl overflow-hidden">
+                {v2Documents.map((doc) => {
+                  const safeUrl = sanitizeSafeUrl(doc.fileUrl);
+                  return (
+                    <div
+                      key={doc.documentId}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-sm font-semibold text-foreground truncate">
+                            {doc.label || doc.originalName}
+                          </p>
+                          <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                            {doc.scope === "legal_entity" ? "Legal Entity" : "Onboarding"}
+                          </span>
+                          {typeof doc.legalEntityCount === "number" && (
+                            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[#E8FAF6] text-[#00A88F]">
+                              {doc.legalEntityCount} {doc.legalEntityCount === 1 ? "entity" : "entities"}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {doc.originalName}
+                        </p>
+                        {doc.legalEntities && doc.legalEntities.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {doc.legalEntities.map((le) => (
+                              <span
+                                key={`${doc.documentId}-${le.legalEntityId}`}
+                                className="text-[10px] px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-slate-600"
+                              >
+                                {le.legalName}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      {safeUrl && (
+                        <a
+                          href={safeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-lg border border-border text-xs font-semibold text-foreground hover:bg-muted transition-colors inline-flex items-center gap-1.5 shrink-0 self-start sm:self-center"
+                        >
+                          <ExternalLink className="h-3 w-3" /> View
+                        </a>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1440,6 +1601,45 @@ export default function SettingsPage() {
               </Button>
             </div>
 
+            {/* Site Assignment & Status Filters */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="inline-flex rounded-xl border border-border p-0.5 bg-slate-50">
+                {(["all", "assigned", "unassigned"] as const).map((val) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setSiteAssignmentFilter(val)}
+                    className={cn(
+                      "px-3 py-1 text-xs font-medium rounded-lg capitalize transition-colors cursor-pointer",
+                      siteAssignmentFilter === val
+                        ? "bg-white text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {val}
+                  </button>
+                ))}
+              </div>
+
+              <div className="inline-flex rounded-xl border border-border p-0.5 bg-slate-50">
+                {(["all", "active", "inactive"] as const).map((val) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setSiteStatusFilter(val)}
+                    className={cn(
+                      "px-3 py-1 text-xs font-medium rounded-lg capitalize transition-colors cursor-pointer",
+                      siteStatusFilter === val
+                        ? "bg-white text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {val === "all" ? "All Statuses" : val}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {isLoadingSites ? (
               <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
                 <Spinner className="h-5 w-5" />
@@ -1507,18 +1707,48 @@ export default function SettingsPage() {
                           <p className="text-xs text-muted-foreground truncate">
                             {displayAddress}
                           </p>
+                          {(site.legalEntities && site.legalEntities.length > 0) && (
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                              {site.legalEntities.map((le) => (
+                                <span
+                                  key={`${site.id}-${le.legalEntityId}`}
+                                  className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-slate-700"
+                                >
+                                  {le.legalName}
+                                  {le.purposes && le.purposes.length > 0 && (
+                                    <span className="text-muted-foreground">
+                                      ({le.purposes.map((p) => p.replace(/_/g, " ")).join(", ")})
+                                    </span>
+                                  )}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0 ml-3">
+                      <div className="flex items-center gap-1.5 shrink-0 ml-3">
                         <button
                           type="button"
                           onClick={() => openEditSiteModal(site)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
                           title="Edit site"
                         >
                           <Edit2 className="h-4 w-4" />
                         </button>
+                        {(site.status ?? "active").toLowerCase() === "active" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInactivatingSite(site);
+                              setInactivationReason("");
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                            title="Deactivate site"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -1526,6 +1756,54 @@ export default function SettingsPage() {
               </div>
             )}
           </div>
+
+          {/* Deactivate Site Dialog */}
+          <Dialog
+            open={Boolean(inactivatingSite)}
+            onOpenChange={(open) => {
+              if (!open) {
+                setInactivatingSite(null);
+                setInactivationReason("");
+              }
+            }}
+          >
+            <DialogContent className="max-w-md p-6 rounded-2xl space-y-4">
+              <div>
+                <DialogTitle className="text-lg font-bold text-foreground">
+                  Deactivate Business Site
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground mt-1">
+                  Deactivating <span className="font-semibold text-foreground">{inactivatingSite?.name}</span> requires a reason. Primary sites cannot be deactivated without a replacement primary site.
+                </DialogDescription>
+              </div>
+              <textarea
+                rows={3}
+                value={inactivationReason}
+                onChange={(e) => setInactivationReason(e.target.value)}
+                placeholder="e.g. The warehouse has closed."
+                className="w-full rounded-xl border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setInactivatingSite(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  loading={updateSiteMutation.isPending}
+                  onClick={handleConfirmInactivateSite}
+                  className="bg-rose-600 hover:bg-rose-700 text-white"
+                >
+                  Deactivate Site
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
         </div>
       )}
 

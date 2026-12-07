@@ -32,11 +32,13 @@ export function ApprovalGuard({ children }: { children: React.ReactNode }) {
 
     if (shouldBlock) {
       setIsRedirecting(true);
-      // approvalStatus is only set once the vendor has submitted onboarding
-      // for this company. Without it (e.g. a just-accepted invitation), the
-      // vendor still has to go through the onboarding wizard — /pending
-      // would wrongly tell them they're "under review".
-      if (!hasSubmittedOnboarding(user) && user.companyId) {
+      // If the company reopened a rejected vendor (lifecycleStatus === "pending_vendor_action")
+      // or the vendor has not yet submitted onboarding, route directly into the onboarding wizard
+      // so they can continue where they stopped.
+      const isReopenedForCorrection =
+        (user.lifecycleStatus ?? "").trim().toLowerCase() === "pending_vendor_action";
+
+      if ((isReopenedForCorrection || !hasSubmittedOnboarding(user)) && user.companyId) {
         router.replace(`/onboarding/${user.companyId}`);
       } else {
         router.replace("/pending");

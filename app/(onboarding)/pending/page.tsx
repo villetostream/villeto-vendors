@@ -7,6 +7,7 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Send, XCircle, CreditCard, CalendarClock } from "lucide-react";
 import { OnboardingStepper } from "@/components/onboarding/OnboardingStepper";
+import { EntityInvitationBanner } from "@/components/dashboard/EntityInvitationBanner";
 import { Button } from "@/components/ui/Button";
 import { sendMessage, getVendorProfile, getVendorCompanies } from "@/lib/api/vendor";
 import { useAuthStore } from "@/lib/stores/authStore";
@@ -516,6 +517,9 @@ export default function PendingPage() {
           </div>
 
           <div className="flex-1 overflow-y-auto px-8 py-6 flex flex-col gap-5">
+            {/* Show any pending legal-entity invitations even while awaiting company review */}
+            <EntityInvitationBanner />
+
             {isPaymentTermsRejected ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
                 <div className="space-y-1">
