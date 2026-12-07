@@ -100,6 +100,9 @@ export interface CompanyRelationship {
   companyId: string;
   companyName: string;
   status: string; // raw, possibly inconsistently-cased
+  lifecycleStatus?: string | null;
+  legalEntityCount?: number;
+  nextAction?: string | null;
   onboardingStatus: OnboardingStatus;
   approvalStatus: ApprovalStatus | null;
   isPaymentEnabled: boolean;
@@ -115,6 +118,7 @@ export interface AuthUser {
   business_name: string;
   avatar_url?: string;
   status?: string;
+  lifecycleStatus?: string | null;
   approvalStatus?: ApprovalStatus | null;
   onboardingStatus?: OnboardingStatus;
   decisionNote?: string | null;

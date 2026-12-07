@@ -12,7 +12,7 @@ import { switchCompany as switchCompanyApi } from "@/lib/api/vendor";
 import { AUTH_COOKIE_NAMES, AUTH_COOKIE_OPTIONS } from "@/lib/constants/auth";
 import { broadcastAuthEvent, subscribeToAuthBroadcast } from "@/lib/utils/authBroadcast";
 import { isStatusActive, hasSubmittedOnboarding } from "@/lib/utils";
-import type { OnboardingMode } from "@/lib/types";
+import type { OnboardingMode, VendorLegalEntity } from "@/lib/types";
 
 /**
  * useCompany — primary hook for multi-company context.
@@ -54,7 +54,18 @@ export function useCompany() {
   }, [store.activeCompanyId]);
 
   const switchCompany = useCallback(
-    async (vendorId: string, options?: { preventRedirect?: boolean }) => {
+    async (
+      vendorId: string,
+      options?: {
+        preventRedirect?: boolean;
+        legalEntity?: {
+          legalEntityId: string;
+          relationshipId?: string | null;
+          name?: string;
+        };
+        legalEntities?: VendorLegalEntity[];
+      }
+    ) => {
       const prevCompanyId = store.activeCompanyId;
 
       try {
@@ -65,6 +76,16 @@ export function useCompany() {
         setCurrentVendor(result.currentVendor, result.companies);
         store.setCompanies(result.companies);
         store.setActive(result.currentVendor.companyId, result.currentVendor.vendorId);
+
+        if (options?.legalEntities && options.legalEntities.length > 0) {
+          store.setLegalEntities(result.currentVendor.companyId, options.legalEntities);
+        }
+        if (options?.legalEntity) {
+          store.setActiveLegalEntity(
+            options.legalEntity.legalEntityId,
+            options.legalEntity.relationshipId ?? null
+          );
+        }
         
         // Ensure the onboarding store is synced in case they are switching 
         // to a company where they are mid-onboarding or reusing a profile
@@ -84,13 +105,20 @@ export function useCompany() {
             predicate: (query) => query.queryKey.includes(prevCompanyId),
           });
         }
+        // Clear any entity-scoped caches from the previous company
+        queryClient.removeQueries({ queryKey: ["vendor-portal"] });
+        queryClient.removeQueries({ queryKey: ["vendor-network", "v2", "sites"] });
+        queryClient.removeQueries({ queryKey: ["vendor-network", "v2", "entity-invitations"] });
 
         const vendor = result.currentVendor;
 
         // Active (payment-enabled) → dashboard
         if (isStatusActive(vendor.status)) {
           if (!options?.preventRedirect) router.replace("/dashboard");
-          toast.success(`Now working with ${vendor.companyName}`);
+          const targetLabel = options?.legalEntity?.name
+            ? `${vendor.companyName} (${options.legalEntity.name})`
+            : vendor.companyName;
+          toast.success(`Now working with ${targetLabel}`);
           return;
         }
 
@@ -111,6 +139,39 @@ export function useCompany() {
     [queryClient, router, setCurrentVendor, store, hydrateFromSession]
   );
 
+  const switchLegalEntity = useCallback(
+    (legalEntityId: string, relationshipId?: string | null) => {
+      const target = (store.legalEntities || []).find(
+        (e) => e.legalEntityId === legalEntityId
+      );
+      const resolvedRelationshipId =
+        relationshipId ?? target?.relationshipId ?? null;
+
+      store.setActiveLegalEntity(legalEntityId, resolvedRelationshipId);
+
+      // Reset & refetch all entity-scoped queries so every page (Dashboard,
+      // Orders, Invoices, Profile, Settings, Sites, Documents) immediately
+      // refetches with the new X-Villeto-Legal-Entity header.
+      queryClient.resetQueries({ queryKey: ["vendor-portal"] });
+      queryClient.resetQueries({ queryKey: ["vendor-network", "v2", "sites"] });
+      queryClient.resetQueries({ queryKey: ["vendor-network", "me", "payment-terms"] });
+      queryClient.invalidateQueries({
+        queryKey: ["vendor-network", "v2", "companies"],
+        refetchType: "active",
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["vendor-network", "me", "companies"],
+        refetchType: "active",
+      });
+    },
+    [queryClient, store]
+  );
+
+  const activeLegalEntity =
+    (store.legalEntities || []).find(
+      (e) => e && e.legalEntityId === store.activeLegalEntityId
+    ) ?? null;
+
   return {
     activeCompanyId: store.activeCompanyId,
     activeVendorId: store.activeVendorId,
@@ -118,7 +179,17 @@ export function useCompany() {
     activeCompany: (store.companies || []).find((c) => c && c.companyId === store.activeCompanyId) ?? null,
     isLoadingCompanies: store.isLoadingCompanies,
     setCompanies: store.setCompanies,
+    legalEntities: store.legalEntities,
+    legalEntitiesCompanyId: store.legalEntitiesCompanyId,
+    activeLegalEntityId: store.activeLegalEntityId,
+    activeRelationshipId: store.activeRelationshipId,
+    activeLegalEntity,
+    isLoadingLegalEntities: store.isLoadingLegalEntities,
+    setLegalEntities: store.setLegalEntities,
+    setActiveLegalEntity: store.setActiveLegalEntity,
+    clearLegalEntity: store.clearLegalEntity,
     switchCompany,
+    switchLegalEntity,
     currentUser: user,
   };
 }

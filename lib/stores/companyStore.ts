@@ -11,11 +11,12 @@
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { CompanyRelationship } from "@/lib/types";
+import { CompanyRelationship, VendorLegalEntity } from "@/lib/types";
 import Cookies from "js-cookie";
 import { subDays } from "date-fns";
 import { DateRange } from "react-day-picker";
 import { AUTH_COOKIE_NAMES, AUTH_COOKIE_OPTIONS } from "@/lib/constants/auth";
+import { setClientLegalEntityId } from "@/lib/api/client";
 
 interface CompanyState {
   companies: CompanyRelationship[];
@@ -24,10 +25,22 @@ interface CompanyState {
   isLoadingCompanies: boolean;
   dateRange: DateRange | undefined;
 
+  // Legal-entity context scoped to the active company
+  legalEntities: VendorLegalEntity[];
+  legalEntitiesCompanyId: string | null;
+  activeLegalEntityId: string | null;
+  activeRelationshipId: string | null;
+  isLoadingLegalEntities: boolean;
+
   setCompanies: (companies: CompanyRelationship[]) => void;
   setActive: (companyId: string, vendorId: string) => void;
   setLoadingCompanies: (loading: boolean) => void;
   setDateRange: (range: DateRange | undefined) => void;
+
+  setLegalEntities: (companyId: string, entities: VendorLegalEntity[]) => void;
+  setActiveLegalEntity: (legalEntityId: string | null, relationshipId?: string | null) => void;
+  setLoadingLegalEntities: (loading: boolean) => void;
+  clearLegalEntity: () => void;
 }
 
 function getStoredCompanyId(): string | null {
@@ -35,9 +48,14 @@ function getStoredCompanyId(): string | null {
   return Cookies.get(AUTH_COOKIE_NAMES.activeCompanyId) ?? null;
 }
 
+function getStoredLegalEntityId(): string | null {
+  if (typeof window === "undefined") return null;
+  return Cookies.get(AUTH_COOKIE_NAMES.activeLegalEntityId) ?? null;
+}
+
 export const useCompanyStore = create<CompanyState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       companies: [],
       activeCompanyId: getStoredCompanyId(),
       activeVendorId: null,
@@ -47,15 +65,73 @@ export const useCompanyStore = create<CompanyState>()(
         to: new Date(),
       },
 
+      legalEntities: [],
+      legalEntitiesCompanyId: null,
+      activeLegalEntityId: getStoredLegalEntityId(),
+      activeRelationshipId: null,
+      isLoadingLegalEntities: false,
+
       setCompanies: (companies) => set({ companies, isLoadingCompanies: false }),
 
       setActive: (companyId, vendorId) => {
-        Cookies.set(AUTH_COOKIE_NAMES.activeCompanyId, companyId, AUTH_COOKIE_OPTIONS);
-        set({ activeCompanyId: companyId, activeVendorId: vendorId });
+        const prevCompanyId = get().activeCompanyId;
+        Cookies.set(AUTH_COOKIE_NAMES.activeCompanyId, companyId, {
+          ...AUTH_COOKIE_OPTIONS,
+          path: "/",
+        });
+        if (prevCompanyId && prevCompanyId !== companyId) {
+          Cookies.remove(AUTH_COOKIE_NAMES.activeLegalEntityId, { path: "/" });
+          setClientLegalEntityId(null);
+          set({
+            activeCompanyId: companyId,
+            activeVendorId: vendorId,
+            legalEntities: [],
+            legalEntitiesCompanyId: null,
+            activeLegalEntityId: null,
+            activeRelationshipId: null,
+            isLoadingLegalEntities: true,
+          });
+        } else {
+          set({ activeCompanyId: companyId, activeVendorId: vendorId });
+        }
       },
 
       setLoadingCompanies: (loading) => set({ isLoadingCompanies: loading }),
       setDateRange: (range) => set({ dateRange: range }),
+
+      setLegalEntities: (companyId, entities) =>
+        set({
+          legalEntities: entities,
+          legalEntitiesCompanyId: companyId,
+          isLoadingLegalEntities: false,
+        }),
+
+      setActiveLegalEntity: (legalEntityId, relationshipId = null) => {
+        setClientLegalEntityId(legalEntityId);
+        if (legalEntityId) {
+          Cookies.set(AUTH_COOKIE_NAMES.activeLegalEntityId, legalEntityId, {
+            ...AUTH_COOKIE_OPTIONS,
+            path: "/",
+          });
+        } else {
+          Cookies.remove(AUTH_COOKIE_NAMES.activeLegalEntityId, { path: "/" });
+        }
+        set({
+          activeLegalEntityId: legalEntityId,
+          activeRelationshipId: relationshipId,
+        });
+      },
+
+      setLoadingLegalEntities: (loading) => set({ isLoadingLegalEntities: loading }),
+
+      clearLegalEntity: () => {
+        setClientLegalEntityId(null);
+        Cookies.remove(AUTH_COOKIE_NAMES.activeLegalEntityId, { path: "/" });
+        set({
+          activeLegalEntityId: null,
+          activeRelationshipId: null,
+        });
+      },
     }),
     {
       name: "villeto-company",
@@ -65,7 +141,20 @@ export const useCompanyStore = create<CompanyState>()(
       partialize: (state) => ({
         companies: state.companies,
         activeVendorId: state.activeVendorId,
+        activeLegalEntityId: state.activeLegalEntityId,
+        activeRelationshipId: state.activeRelationshipId,
+        legalEntitiesCompanyId: state.legalEntitiesCompanyId,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (state?.activeLegalEntityId) {
+          setClientLegalEntityId(state.activeLegalEntityId);
+          Cookies.set(
+            AUTH_COOKIE_NAMES.activeLegalEntityId,
+            state.activeLegalEntityId,
+            { ...AUTH_COOKIE_OPTIONS, path: "/" }
+          );
+        }
+      },
     }
   )
 );
@@ -117,8 +206,16 @@ export const queryKeys = {
     ["vendor-network", "me", "payment-terms", paymentTermId] as const,
   v2Sites: (params: Record<string, any> = {}) =>
     ["vendor-network", "v2", "sites", params] as const,
-  v2Site: (siteId: string) =>
-    ["vendor-network", "v2", "sites", siteId] as const,
+  v2Site: (siteId: string, legalEntityId?: string) =>
+    ["vendor-network", "v2", "sites", siteId, legalEntityId] as const,
+  v2LegalEntities: (companyId: string, params: Record<string, any> = {}) =>
+    ["vendor-network", "v2", "companies", companyId, "legal-entities", params] as const,
+  v2Documents: (companyId: string, params: Record<string, any> = {}) =>
+    ["vendor-network", "v2", "companies", companyId, "documents", params] as const,
+  v2EntityInvitations: (params: Record<string, any> = {}, legalEntityId?: string) =>
+    ["vendor-network", "v2", "entity-invitations", params, legalEntityId] as const,
+  v2EntityInvitationDetail: (relationshipId: string) =>
+    ["vendor-network", "v2", "entity-invitations", "detail", relationshipId] as const,
   priceChanges: (companyId: string, purchaseOrderId: string) =>
     ["vendor-portal", "price-changes", companyId, purchaseOrderId] as const,
   priceChangeEligibility: (companyId: string, purchaseOrderId: string) =>

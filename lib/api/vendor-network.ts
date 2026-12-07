@@ -19,7 +19,32 @@ import {
   VendorSiteInput,
   CreateVendorSitesPayload,
   UpdateVendorSitePayload,
+  VendorLegalEntity,
+  VendorLegalEntitiesListResponse,
+  VendorDocumentItem,
+  VendorDocumentsListResponse,
+  LegalEntityInvitation,
+  LegalEntityInvitationsListResponse,
+  PaginationMeta,
 } from "@/lib/types";
+
+function unwrapPaginated<T>(raw: any): { data: T[]; meta: PaginationMeta } {
+  const inner = raw?.data ?? raw;
+  const list: T[] = Array.isArray(inner?.data)
+    ? inner.data
+    : Array.isArray(inner?.items)
+    ? inner.items
+    : Array.isArray(inner)
+    ? inner
+    : [];
+  const meta: PaginationMeta = inner?.meta ?? raw?.meta ?? {
+    totalCount: list.length,
+    totalPages: 1,
+    currentPage: 1,
+    limit: list.length || 20,
+  };
+  return { data: list, meta };
+}
 
 // ─────────────────────────────────────────────
 // COMPANY RELATIONSHIPS
@@ -152,11 +177,18 @@ export async function saveV2BankingDetails(
     accountName: string;
     accountNumber: string;
     bankOptionId?: string;
-  }
+    relationshipId?: string;
+  },
+  legalEntityId?: string
 ): Promise<{ success: boolean }> {
+  const headers: Record<string, string> = {};
+  if (legalEntityId) {
+    headers["X-Villeto-Legal-Entity"] = legalEntityId;
+  }
   const { data } = await apiClient.patch(
     `/vendor-network/me/companies/${encodeURIComponent(companyId)}/banking-details`,
-    payload
+    payload,
+    { headers }
   );
   return data;
 }
@@ -172,6 +204,12 @@ export interface UploadV2DocumentOptions {
   /** ISO date string (yyyy-MM-dd) — maps to backend field `expiresAt` */
   expiresAt?: string;
   notApplicable?: boolean;
+  /** Optional legal-entity relationship ID when uploading for an entity invitation */
+  relationshipId?: string;
+  /** Requested document key from an entity invitation (e.g. `tax_clearance_certificate`) */
+  requestKey?: string;
+  /** Explicit X-Villeto-Legal-Entity header override */
+  legalEntityId?: string;
 }
 
 export async function uploadV2Document(
@@ -191,11 +229,23 @@ export async function uploadV2Document(
   if (options?.expiresAt && !options.notApplicable) {
     formData.append("expiresAt", options.expiresAt);
   }
+  if (options?.relationshipId) {
+    formData.append("relationshipId", options.relationshipId);
+  }
+  if (options?.requestKey) {
+    formData.append("requestKey", options.requestKey);
+  }
+
+  const headers: Record<string, string> = {};
+  if (options?.legalEntityId) {
+    headers["X-Villeto-Legal-Entity"] = options.legalEntityId;
+  }
 
   const { data } = await uploadClient.patch(
     `/vendor-network/me/companies/${encodeURIComponent(companyId)}/documents`,
     formData,
     {
+      headers,
       onUploadProgress: (e) => {
         if (e.total && onProgress) {
           onProgress(Math.round((e.loaded / e.total) * 100));
@@ -234,11 +284,17 @@ export async function getCompanyPaymentTermOptions(
 
 export async function saveCompanyPaymentTerm(
   companyId: string,
-  payload: SaveCompanyPaymentTermPayload
+  payload: SaveCompanyPaymentTermPayload,
+  legalEntityId?: string
 ): Promise<{ success: boolean; data?: VendorPaymentTermSubmission }> {
+  const headers: Record<string, string> = {};
+  if (legalEntityId) {
+    headers["X-Villeto-Legal-Entity"] = legalEntityId;
+  }
   const { data } = await apiClient.put(
     `/vendor-network/me/companies/${encodeURIComponent(companyId)}/payment-terms`,
-    payload
+    payload,
+    { headers }
   );
   return data;
 }
@@ -308,6 +364,17 @@ export async function getVendorPaymentTermById(
 // VENDOR SITES
 // ─────────────────────────────────────────────
 
+function normalizeSite(site: any): VendorSite {
+  const id = site?.id || site?.vendorSiteId || "";
+  return {
+    ...site,
+    id,
+    vendorSiteId: site?.vendorSiteId || id,
+    address: site?.address || site?.addressLine1 || "",
+    addressLine1: site?.addressLine1 || site?.address || "",
+  };
+}
+
 export async function getVendorSites(params?: {
   companyId?: string;
   legalEntityId?: string;
@@ -327,14 +394,19 @@ export async function getVendorSites(params?: {
     : Array.isArray(data)
     ? data
     : [];
-  return rawList;
+  return rawList.map(normalizeSite);
 }
 
-export async function getVendorSite(siteId: string): Promise<VendorSite | null> {
+export async function getVendorSite(
+  siteId: string,
+  legalEntityId?: string
+): Promise<VendorSite | null> {
   const { data } = await apiClient.get(
-    `/vendor-network/v2/me/sites/${encodeURIComponent(siteId)}`
+    `/vendor-network/v2/me/sites/${encodeURIComponent(siteId)}`,
+    { params: legalEntityId ? { legalEntityId } : undefined }
   );
-  return data?.data ?? null;
+  const raw = data?.data ?? null;
+  return raw ? normalizeSite(raw) : null;
 }
 
 export async function createVendorSites(
@@ -352,7 +424,7 @@ export async function createVendorSites(
     : Array.isArray(data)
     ? data
     : [];
-  return rawList;
+  return rawList.map(normalizeSite);
 }
 
 export async function updateVendorSite(
@@ -363,6 +435,134 @@ export async function updateVendorSite(
   const { data } = await apiClient.patch(
     `/vendor-network/v2/me/companies/${encodeURIComponent(companyId)}/sites/${encodeURIComponent(siteId)}`,
     payload
+  );
+  return normalizeSite(data?.data ?? data);
+}
+
+// ─────────────────────────────────────────────
+// VENDOR LEGAL ENTITIES (V2)
+// ─────────────────────────────────────────────
+
+export async function getMyCompanyLegalEntities(
+  companyId: string,
+  params?: {
+    page?: number;
+    limit?: number;
+    legalName?: string;
+  }
+): Promise<VendorLegalEntitiesListResponse> {
+  const { data } = await apiClient.get(
+    `/vendor-network/v2/me/companies/${encodeURIComponent(companyId)}/legal-entities`,
+    { params }
+  );
+  const unwrapped = unwrapPaginated<VendorLegalEntity>(data);
+  return {
+    data: unwrapped.data.map((item: any) => ({
+      ...item,
+      relationshipId: item.relationshipId || item.vendorEntityRelationshipId || "",
+    })),
+    meta: unwrapped.meta,
+  };
+}
+
+// ─────────────────────────────────────────────
+// VENDOR DOCUMENT LIBRARY (V2)
+// ─────────────────────────────────────────────
+
+export async function getMyCompanyDocuments(
+  companyId: string,
+  params?: {
+    page?: number;
+    limit?: number;
+    legalEntityId?: string;
+  }
+): Promise<VendorDocumentsListResponse> {
+  const { data } = await apiClient.get(
+    `/vendor-network/v2/me/companies/${encodeURIComponent(companyId)}/documents`,
+    { params }
+  );
+  return unwrapPaginated<VendorDocumentItem>(data);
+}
+
+// ─────────────────────────────────────────────
+// VENDOR LEGAL-ENTITY INVITATIONS (V2)
+// ─────────────────────────────────────────────
+
+export async function getLegalEntityInvitations(
+  params?: {
+    page?: number;
+    limit?: number;
+  },
+  legalEntityId?: string
+): Promise<LegalEntityInvitationsListResponse> {
+  const headers: Record<string, string> = {};
+  if (legalEntityId) {
+    headers["X-Villeto-Legal-Entity"] = legalEntityId;
+  }
+  const { data } = await apiClient.get("/vendor-network/v2/me/entity-invitations", {
+    params,
+    headers,
+  });
+  const unwrapped = unwrapPaginated<LegalEntityInvitation>(data);
+  return {
+    data: unwrapped.data.map((item: any) => ({
+      ...item,
+      vendorEntityRelationshipId:
+        item.vendorEntityRelationshipId || item.relationshipId || "",
+      relationshipId:
+        item.relationshipId || item.vendorEntityRelationshipId || "",
+    })),
+    meta: unwrapped.meta,
+  };
+}
+
+export async function getLegalEntityInvitationDetail(
+  relationshipId: string
+): Promise<LegalEntityInvitation | null> {
+  const { data } = await apiClient.get(
+    `/vendor-network/v2/me/entity-invitations/${encodeURIComponent(relationshipId)}`
+  );
+  const item = data?.data ?? data ?? null;
+  if (!item) return null;
+  return {
+    ...item,
+    vendorEntityRelationshipId:
+      item.vendorEntityRelationshipId || item.relationshipId || relationshipId,
+    relationshipId:
+      item.relationshipId || item.vendorEntityRelationshipId || relationshipId,
+  };
+}
+
+export async function acceptLegalEntityInvitation(
+  relationshipId: string,
+  payload: { confirm: boolean } = { confirm: true },
+  legalEntityId?: string
+): Promise<any> {
+  const headers: Record<string, string> = {};
+  if (legalEntityId) {
+    headers["X-Villeto-Legal-Entity"] = legalEntityId;
+  }
+  const { data } = await apiClient.post(
+    `/vendor-network/v2/me/entity-invitations/${encodeURIComponent(relationshipId)}/accept`,
+    payload,
+    { headers }
+  );
+  return data?.data ?? data;
+}
+
+export async function declineLegalEntityInvitation(
+  relationshipId: string,
+  payload: { reason: string },
+  legalEntityId?: string
+): Promise<any> {
+  const headers: Record<string, string> = {};
+  if (legalEntityId) {
+    headers["X-Villeto-Legal-Entity"] = legalEntityId;
+  }
+  const { data } = await apiClient.post(
+    `/vendor-network/v2/me/entity-invitations/${encodeURIComponent(relationshipId)}/decline`,
+    payload,
+    { headers }
   );
   return data?.data ?? data;
 }

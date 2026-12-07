@@ -2,11 +2,23 @@
  * VENDOR NETWORK TYPES (V2)
  */
 
+export type CanonicalLifecycleStatus =
+  | "invited"
+  | "pending_vendor_action"
+  | "pending_company_approval"
+  | "active"
+  | "rejected"
+  | "suspended"
+  | "inactive"
+  | string;
+
 export interface V2CompanyRelationship {
   vendorId: string;
   companyId: string;
   companyName: string;
   status: "Active" | "Inactive" | "archive" | "rejected" | "pending_approval" | string;
+  lifecycleStatus?: CanonicalLifecycleStatus | null;
+  legalEntityCount?: number;
   nextAction?: "accept_invitation" | "complete_onboarding" | "submitted" | "available" | "rejected" | string | null;
   availableActions?: string[];
   verificationRequested: boolean;
@@ -143,6 +155,8 @@ export interface SaveCompanyPaymentTermPayload {
   days?: number;
   /** Required by some custom options (requiresDetails) */
   details?: string;
+  /** Optional legal-entity relationship ID for entity-scoped payment terms */
+  relationshipId?: string;
 }
 
 export type PaymentTermStatus =
@@ -200,8 +214,32 @@ export interface VendorSiteInput {
   isPrimary: boolean;
 }
 
+export interface VendorSiteAssignmentRef {
+  assignmentId: string;
+  vendorEntitySiteAssignmentId?: string;
+  purpose: "purchasing" | "invoicing" | "remit_to" | string;
+  status: "active" | "inactive" | string;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
+}
+
+export interface VendorSiteLegalEntityRef {
+  relationshipId?: string;
+  vendorEntityRelationshipId?: string;
+  legalEntityId: string;
+  legalName: string;
+  purposes?: string[];
+  assignments?: VendorSiteAssignmentRef[];
+  relationshipStatus?: string;
+  lifecycleStatus?: CanonicalLifecycleStatus;
+  purchasingEnabled?: boolean;
+  invoicingEnabled?: boolean;
+  paymentEnabled?: boolean;
+}
+
 export interface VendorSite extends VendorSiteInput {
   id: string;
+  vendorSiteId?: string;
   vendorId?: string;
   vendorName?: string;
   companyId?: string;
@@ -209,11 +247,14 @@ export interface VendorSite extends VendorSiteInput {
   isAttachedToEntity?: boolean;
   isAssignedToLegalEntity?: boolean;
   legalEntityCount?: number;
-  legalEntities?: Array<{
-    legalEntityId: string;
-    legalName: string;
-  }>;
+  relationshipId?: string | null;
+  sitePurposes?: string[];
+  purchasingEnabled?: boolean;
+  invoicingEnabled?: boolean;
+  paymentEnabled?: boolean;
+  legalEntities?: VendorSiteLegalEntityRef[];
   status?: "active" | "inactive" | string;
+  inactivationReason?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -234,6 +275,152 @@ export interface UpdateVendorSitePayload {
   countryCode?: string;
   isPrimary?: boolean;
   status?: "active" | "inactive" | string;
+  inactivationReason?: string;
+}
+
+// ─────────────────────────────────────────────
+// VENDOR LEGAL ENTITIES (V2)
+// ─────────────────────────────────────────────
+
+export interface PaginationMeta {
+  totalCount: number;
+  totalPages: number;
+  currentPage: number;
+  limit: number;
+}
+
+export interface VendorLegalEntity {
+  relationshipId: string;
+  vendorEntityRelationshipId?: string;
+  relationshipStatus: string;
+  lifecycleStatus: CanonicalLifecycleStatus;
+  onboardingStatus?: string;
+  purchasingEnabled: boolean;
+  invoicingEnabled: boolean;
+  paymentEnabled: boolean;
+  legalEntityId: string;
+  code?: string;
+  legalName: string;
+  displayName?: string;
+  isDefault?: boolean;
+}
+
+export interface VendorLegalEntitiesListResponse {
+  data: VendorLegalEntity[];
+  meta: PaginationMeta;
+}
+
+// ─────────────────────────────────────────────
+// VENDOR DOCUMENTS LIBRARY (V2)
+// ─────────────────────────────────────────────
+
+export interface VendorDocumentItem {
+  documentId: string;
+  scope: "onboarding" | "legal_entity" | string;
+  requestKey?: string | null;
+  label?: string | null;
+  documentType?: string | null;
+  originalName: string;
+  mimeType?: string;
+  fileSize?: number;
+  fileUrl?: string;
+  viewEndpoint?: string;
+  uploadedAt?: string;
+  relationshipId?: string | null;
+  companyId?: string;
+  vendorId?: string;
+  legalEntityCount?: number;
+  legalEntities?: Array<{
+    legalEntityId: string;
+    legalName: string;
+    relationshipId?: string;
+  }>;
+}
+
+export interface VendorDocumentsListResponse {
+  data: VendorDocumentItem[];
+  meta: PaginationMeta;
+}
+
+// ─────────────────────────────────────────────
+// VENDOR LEGAL-ENTITY INVITATIONS (V2)
+// ─────────────────────────────────────────────
+
+export interface EntityInvitationDocumentRequest {
+  key: string;
+  label: string;
+  required: boolean;
+  description?: string | null;
+}
+
+export interface EntityInvitationDocumentSubmission {
+  documentId?: string;
+  vendorDocumentId?: string;
+  requestKey: string;
+  documentType?: string;
+  originalName?: string;
+  fileUrl?: string;
+  uploadedAt?: string;
+  status?: string;
+}
+
+export interface EntityInvitationSiteAssignment {
+  vendorEntitySiteAssignmentId?: string;
+  vendorSiteId: string;
+  siteName?: string;
+  siteCode?: string;
+  site?: {
+    vendorSiteId?: string;
+    code?: string;
+    name?: string;
+    status?: string;
+    isPrimary?: boolean;
+  } | null;
+  purpose?: string;
+  purposes?: string[];
+  status?: string;
+}
+
+export interface LegalEntityInvitation {
+  vendorEntityRelationshipId: string;
+  relationshipId?: string;
+  vendorId: string;
+  companyId?: string;
+  companyName?: string;
+  legalEntity: {
+    legalEntityId: string;
+    legalName: string;
+    displayName?: string | null;
+    code?: string;
+  };
+  status: string;
+  lifecycleStatus: CanonicalLifecycleStatus;
+  onboardingStatus?: string;
+  invitationStatus?: string;
+  message?: string | null;
+  invitationMessage?: string | null;
+  decisionReason?: string | null;
+  rejectionReason?: string | null;
+  decisionNote?: string | null;
+  paymentTermsCode?: string | null;
+  paymentTermsName?: string | null;
+  paymentTermsDays?: number | null;
+  paymentTermsStatus?: string | null;
+  requiresSeparatePaymentTerms?: boolean;
+  requiresSeparateBankDetails?: boolean;
+  hasSubmittedSeparatePaymentTerms?: boolean;
+  hasSubmittedSeparateBankDetails?: boolean;
+  documentRequests?: EntityInvitationDocumentRequest[];
+  documentSubmissions?: EntityInvitationDocumentSubmission[];
+  siteAssignments?: EntityInvitationSiteAssignment[];
+  invitedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface LegalEntityInvitationsListResponse {
+  data: LegalEntityInvitation[];
+  meta: PaginationMeta;
 }
 
 

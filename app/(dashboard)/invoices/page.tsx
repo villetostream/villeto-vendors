@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState } from "@/components/ui/Spinner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
 import { TableSkeleton } from "@/components/ui/Skeleton";
+import { ScrollableTabs } from "@/components/ui/ScrollableTabs";
 import { InvoiceActionMenu } from "@/components/invoices/InvoiceActionMenu";
 import { formatDate, formatCurrency, cn } from "@/lib/utils";
 import { InvoiceStatus } from "@/lib/types";
@@ -78,23 +79,12 @@ export default function InvoicesPage() {
 
       <div className="flex-1 min-h-0 flex flex-col bg-white rounded-2xl border border-dashboard-border overflow-hidden">
         <div className="shrink-0 flex flex-col gap-3 px-5 pt-4 pb-3 border-b border-dashboard-border sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-0 bg-white">
-          <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
-            {STATUS_TABS.map((tab) => (
-              <button
-                key={tab.value}
-                onClick={() => setActiveTab(tab.value)}
-                aria-current={activeTab === tab.value ? "true" : undefined}
-                className={cn(
-                  "px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors",
-                  activeTab === tab.value
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <ScrollableTabs
+            tabs={STATUS_TABS}
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            ariaLabel="Invoice status filters"
+          />
           <div className="pb-2 shrink-0">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />

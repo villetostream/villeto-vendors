@@ -9,6 +9,7 @@ import {
   useVendorPaymentTerms,
   useCompanyPaymentTermOptions,
   useSaveCompanyPaymentTerm,
+  useMyCompanyLegalEntities,
 } from "@/lib/hooks/useVendorNetwork";
 import { useAuthStore } from "@/lib/stores/authStore";
 import { useCompanyStore } from "@/lib/stores/companyStore";
@@ -42,6 +43,8 @@ import {
 import Link from "next/link";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { EntityInvitationBanner } from "@/components/dashboard/EntityInvitationBanner";
+import { getLifecycleStatusBadge, isLegalEntityActive } from "@/lib/utils/legal-entity";
 
 function getInitials(name?: string | null) {
   const safe = (name ?? "").trim();
@@ -78,9 +81,11 @@ export default function CompanyDetailPage({
   const companyId = resolvedParams.companyId;
   const router = useRouter();
   const activeCompanyId = useCompanyStore((s) => s.activeCompanyId);
-  const { switchCompany } = useCompany();
+  const { switchCompany, activeLegalEntityId, switchLegalEntity } = useCompany();
 
   const { data: company, isLoading, error } = useMyCompany(companyId);
+  const { data: legalEntitiesRes } = useMyCompanyLegalEntities(companyId, { page: 1, limit: 50 });
+  const companyLegalEntities = legalEntitiesRes?.data || [];
   const acceptMutation = useAcceptInvitation();
   const rejectMutation = useRejectInvitation();
   const [isSwitching, setIsSwitching] = useState(false);
@@ -243,6 +248,9 @@ export default function CompanyDetailPage({
         <ArrowLeft className="h-4 w-4 mr-1.5" />
         Back to Organizations
       </Link>
+
+      {/* Pending Legal-Entity Invitations for this company */}
+      <EntityInvitationBanner companyId={companyId} />
 
       {/* ── Header Card ─────────────────────────── */}
       <div className="bg-white rounded-2xl border border-dashboard-border overflow-hidden">
@@ -437,6 +445,91 @@ export default function CompanyDetailPage({
           </div>
         </div>
       </div>
+
+      {/* ── Connected Legal Entities (Real V2 API) ──────────────── */}
+      {companyLegalEntities.length > 0 && (
+        <div className="bg-white rounded-2xl border border-dashboard-border overflow-hidden">
+          <div className="px-6 py-4 border-b border-dashboard-border bg-slate-50/50">
+            <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
+              <Building2 className="w-5 h-5 text-[#00B29A]" />
+              Legal Entities ({companyLegalEntities.length})
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Each legal entity manages its own approval, site assignments, purchase orders, and payment controls.
+            </p>
+          </div>
+          <div className="p-6 divide-y divide-dashboard-border">
+            {companyLegalEntities.map((entity) => {
+              const badge = getLifecycleStatusBadge(entity.lifecycleStatus);
+              const entityIsActive = isLegalEntityActive(entity);
+              const isCurrent =
+                companyId === activeCompanyId &&
+                entity.legalEntityId === activeLegalEntityId;
+
+              return (
+                <div
+                  key={entity.legalEntityId}
+                  className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="text-sm font-bold text-foreground">
+                        {entity.displayName || entity.legalName}
+                      </h4>
+                      {entity.code && (
+                        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                          {entity.code}
+                        </span>
+                      )}
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full",
+                          badge.bg,
+                          badge.color
+                        )}
+                      >
+                        <span className={cn("h-1.5 w-1.5 rounded-full", badge.dot)} />
+                        {badge.label}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Purchasing: <span className="font-medium text-foreground">{entity.purchasingEnabled ? "Enabled" : "Disabled"}</span>
+                      {" · "}Invoicing: <span className="font-medium text-foreground">{entity.invoicingEnabled ? "Enabled" : "Disabled"}</span>
+                      {" · "}Payments: <span className="font-medium text-foreground">{entity.paymentEnabled ? "Enabled" : "Disabled"}</span>
+                    </p>
+                  </div>
+
+                  {entityIsActive && (
+                    <div className="shrink-0">
+                      {isCurrent ? (
+                        <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                          Active Context
+                        </span>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            if (company.vendorId && companyId !== activeCompanyId) {
+                              await switchCompany(company.vendorId, { preventRedirect: true });
+                            }
+                            switchLegalEntity(entity.legalEntityId, entity.relationshipId);
+                            toast.success(`Switched to ${entity.displayName || entity.legalName}`);
+                            router.push("/dashboard");
+                          }}
+                        >
+                          Switch to Entity
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ── Business Details ─────────────────────────── */}
       {nextAction !== "accept_invitation" && company.businessDetails && (
