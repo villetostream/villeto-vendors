@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Search, ChevronLeft, ChevronRight, MoreVertical, AlertCircle } from "lucide-react";
 import { useDebounce } from "use-debounce";
 import { useOrders } from "@/lib/hooks/useOrders";
@@ -56,16 +56,31 @@ const ORDERS_COLUMNS = ["PO Number", "Line Items", "Currency", "Total Amount", "
 
 const LIMIT_OPTIONS = [10, 20, 50];
 
-export default function OrdersPage() {
+const VALID_STATUS_VALUES = new Set<string>(STATUS_TABS.map((t) => t.value));
+
+function OrdersPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const statusParam = searchParams.get("status");
+  const initialStatus: OrderStatus | "all" =
+    statusParam && VALID_STATUS_VALUES.has(statusParam)
+      ? (statusParam as OrderStatus | "all")
+      : "all";
+
   const { activeCompany } = useCompany();
-  const [activeTab, setActiveTab] = useState<OrderStatus | "all">("all");
+  const [activeTab, setActiveTab] = useState<OrderStatus | "all">(initialStatus);
   const [deliveryOutcomeFilter, setDeliveryOutcomeFilter] = useState<DeliveryOutcome | "all">("all");
   const [resolutionFilter, setResolutionFilter] = useState<ExceptionResolutionStatus | "all">("all");
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search, 400);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
+
+  useEffect(() => {
+    if (statusParam && VALID_STATUS_VALUES.has(statusParam)) {
+      setActiveTab(statusParam as OrderStatus | "all");
+    }
+  }, [statusParam]);
 
   useEffect(() => {
     setPage(1);
@@ -329,5 +344,13 @@ export default function OrdersPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function OrdersPage() {
+  return (
+    <Suspense fallback={<TableSkeleton rows={6} columns={ORDERS_COLUMNS.length} />}>
+      <OrdersPageContent />
+    </Suspense>
   );
 }

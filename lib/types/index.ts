@@ -1118,6 +1118,8 @@ export interface InvoiceFilters {
 // ─────────────────────────────────────────────
 
 export interface DashboardSummary {
+  legalEntityId?: string | null;
+  issuedPurchaseOrders?: number;
   activePurchaseOrders: number;
   invoicesUnderReview: number;
   paymentsInProgress: number;

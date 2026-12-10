@@ -23,22 +23,38 @@ function StatCard({
   icon: Icon,
   iconBg,
   linkHref,
+  badge,
 }: {
   label: string;
   value: string | number;
   icon: React.ElementType;
   iconBg: string;
   linkHref: string;
+  badge?: {
+    label: string;
+    href: string;
+  };
 }) {
   return (
-    <div className="bg-white rounded-2xl border border-dashboard-border p-5">
+    <div className="bg-white rounded-2xl border border-dashboard-border p-5 flex flex-col justify-between">
       <div className="flex items-start justify-between mb-4">
         <p className="text-sm text-muted-foreground font-medium">{label}</p>
         <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${iconBg}`}>
           <Icon className="h-4.5 w-4.5" size={18} aria-hidden="true" />
         </div>
       </div>
-      <p className="text-2xl font-bold text-foreground mb-3">{value}</p>
+      <div className="flex items-baseline gap-2.5 mb-3 flex-wrap">
+        <p className="text-2xl font-bold text-foreground">{value}</p>
+        {badge && (
+          <Link
+            href={badge.href}
+            className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-100 transition-colors"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+            {badge.label}
+          </Link>
+        )}
+      </div>
       <Link href={linkHref} className="text-xs text-primary hover:underline font-medium">
         View all
       </Link>
@@ -72,6 +88,7 @@ export default function DashboardPage() {
 
   const orders = summary?.recentOrders ?? [];
   const activePOsCount = summary?.activePurchaseOrders ?? 0;
+  const issuedPOsCount = summary?.issuedPurchaseOrders ?? 0;
 
   // Fallback to update currency to the first order's currency if NGN is just a default
   useEffect(() => {
@@ -151,6 +168,14 @@ export default function DashboardPage() {
             icon={ClipboardList}
             iconBg="bg-blue-50 text-blue-600"
             linkHref="/orders"
+            badge={
+              issuedPOsCount > 0
+                ? {
+                    label: `${issuedPOsCount} newly issued`,
+                    href: "/orders?status=issued",
+                  }
+                : undefined
+            }
           />
           <StatCard
             label="Invoices Under Review"
