@@ -61,3 +61,24 @@ created. Full endpoint/query/index and acceptance evidence is in backend
 `docs/procurement/VENDOR_INVOICEABLE_QUANTITIES.md`: four queries for detail with
 one or 100 PO lines, including relationship authorization, and one indexed grouped
 invoice reservation query. No deployment or production acceptance is claimed.
+
+## Integration with current development base
+
+The PR is based on main 089677a, which is also the approved new portal dev
+baseline. It preserves the newer delivery overview, payment terms, due-date and
+legal-entity UI. The browser-side invoice-list fetch and repeated reservation
+subtraction were removed from form initialization. Invoice number generation
+retains its existing on-demand invoice read when the user requests it.
+
+The oversized form and utilities were split by model, view, state, receipt
+projection, exceptions, status and formatting. All changed code files remain below
+500 lines. Ten focused Node tests, the existing security suite, TypeScript and
+the production build pass. A separate comparison confirmed 22 utility export/
+behavior parity cases against the base. Lint loads under the current base but
+reports three inherited state-in-effect errors in the extracted form hook, plus
+inherited warnings; lint is not claimed as passed.
+
+Signed-in browser on the integrated portal branch: new invoice maximum 2,
+NGN200; editing the one-unit invoice retains quantity 1 and loads maximum 3.
+Delivery breakdown and payment-term/date controls remain present. No invoice
+was saved or approved during this integration check.

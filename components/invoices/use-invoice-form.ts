@@ -1,4 +1,5 @@
 "use client";
+import { buildInvoiceableLines } from "./invoice-line-availability";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -165,8 +166,7 @@ export function useInvoiceForm({ mode, invoiceId }: InvoiceFormProps) {
   ), [selectedOrderDetails]);
 
   // ── Pre-fill logic (create mode) ──
-  // Uses buyer-confirmed quantities (quantityReceived) minus already-invoiced.
-  // Falls back to quantityInvoiceable if the backend provides it.
+  // Uses the backend reservation-aware quantity without fetching invoice lists.
   useEffect(() => {
     if (mode === "create" && selectedPOId && selectedOrderDetails && prefilledPOId !== selectedPOId) {
       const po = selectedOrderDetails;
@@ -179,30 +179,7 @@ export function useInvoiceForm({ mode, invoiceId }: InvoiceFormProps) {
       }
 
       if (po.lineItems && po.lineItems.length > 0) {
-        const invoiceableLines: FormLineItem[] = [];
-
-        for (const line of po.lineItems) {
-          const maxInvoiceable = Math.max(0, Number(line.quantityInvoiceable ?? 0));
-
-          if (maxInvoiceable > 0) {
-            // Scale tax proportionally to the invoiceable quantity
-            const scaledTax = line.quantity > 0 ? (line.taxAmount / line.quantity) * maxInvoiceable : 0;
-            const roundedTax = Math.round(scaledTax * 100) / 100;
-
-            invoiceableLines.push({
-              _key: generateKey(),
-              purchaseOrderLineItemId: line.purchaseOrderLineItemId,
-              name: line.name,
-              description: line.description || "",
-              quantity: maxInvoiceable,
-              unitPrice: line.unitPrice,
-              taxAmount: roundedTax,
-              sku: line.sku || "",
-              unitOfMeasure: line.unitOfMeasure || "",
-              _maxInvoiceable: maxInvoiceable,
-            });
-          }
-        }
+        const invoiceableLines = buildInvoiceableLines(po.lineItems);
 
         if (invoiceableLines.length > 0) {
           setItems(invoiceableLines);
