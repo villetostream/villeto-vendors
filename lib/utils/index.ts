@@ -1,14 +1,15 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import {
+import { parseISO } from "date-fns";
+import type {
   OrderStatus,
   OrderPriority,
   InvoiceStatus,
   InvoicePaymentStatus,
-  ORDER_STATUS_DISPLAY_LABEL,
   Fulfillment,
   FulfillmentExceptionDetail,
 } from "@/lib/types";
+import { ORDER_STATUS_DISPLAY_LABEL } from "@/lib/types";
 
 // ─────────────────────────────────────────────
 // TAILWIND MERGE
@@ -727,7 +728,7 @@ export {
 
 export function formatDate(dateStr?: string | null): string {
   if (!dateStr) return "—";
-  const date = new Date(dateStr);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? parseISO(dateStr) : new Date(dateStr);
   if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
