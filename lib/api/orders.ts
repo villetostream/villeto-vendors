@@ -49,9 +49,10 @@ export async function getOrders(filters: OrderFilters = {}): Promise<OrderListWi
 /**
  * GET /vendor-portal/orders/:purchaseOrderId
  */
-export async function getOrder(purchaseOrderId: string): Promise<Order> {
+export async function getOrder(purchaseOrderId: string, excludeInvoiceId?: string): Promise<Order> {
   const { data } = await apiClient.get<ApiEnvelope<Order>>(
-    `/vendor-portal/orders/${encodeURIComponent(purchaseOrderId)}`
+    `/vendor-portal/orders/${encodeURIComponent(purchaseOrderId)}`,
+    { params: { excludeInvoiceId } },
   );
   return data.data;
 }
