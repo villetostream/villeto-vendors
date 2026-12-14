@@ -12,6 +12,7 @@ import {
 import { useCompanyStore, queryKeys } from "@/lib/stores/companyStore";
 import { CreateInvoicePayload, InvoiceFilters, UpdateInvoicePayload } from "@/lib/types";
 import { toast } from "sonner";
+import { invoiceErrorMessage, refreshInvoiceOrder } from "./invoice-mutation-support";
 // import { format } from "date-fns";
 
 export function useInvoices(filters: InvoiceFilters = {}) {
@@ -48,11 +49,12 @@ export function useCreateInvoice() {
 
   return useMutation({
     mutationFn: (payload: CreateInvoicePayload) => createInvoice(payload),
-    onSuccess: () => {
+    onSuccess: (_data, payload) => {
       queryClient.invalidateQueries({ queryKey: ["vendor-portal", "invoices", companyId] });
+      void refreshInvoiceOrder(queryClient, companyId, payload.purchaseOrderId);
       toast.success("Invoice submitted for review");
     },
-    onError: () => toast.error("Failed to create invoice"),
+    onError: (error) => toast.error(invoiceErrorMessage(error, "Failed to create invoice")),
   });
 }
 
@@ -64,6 +66,7 @@ export function useUpdateInvoice() {
     mutationFn: ({ id, payload }: { id: string; payload: UpdateInvoicePayload }) =>
       updateInvoice(id, payload),
     onSuccess: (data, variables) => {
+      void refreshInvoiceOrder(queryClient, companyId);
       queryClient.invalidateQueries({ queryKey: ["vendor-portal", "invoices", companyId] });
       if (data?.vendorInvoiceId && data?.invoiceNumber) {
         queryClient.setQueryData(queryKeys.invoice(companyId, data.vendorInvoiceId), data);
@@ -72,7 +75,7 @@ export function useUpdateInvoice() {
       }
       toast.success("Invoice updated");
     },
-    onError: () => toast.error("Failed to update invoice"),
+    onError: (error) => toast.error(invoiceErrorMessage(error, "Failed to update invoice")),
   });
 }
 
@@ -83,10 +86,11 @@ export function useDeleteInvoice() {
   return useMutation({
     mutationFn: (id: string) => deleteInvoice(id),
     onSuccess: () => {
+      void refreshInvoiceOrder(queryClient, companyId);
       queryClient.invalidateQueries({ queryKey: ["vendor-portal", "invoices", companyId] });
       toast.success("Invoice deleted");
     },
-    onError: () => toast.error("Failed to delete invoice"),
+    onError: (error) => toast.error(invoiceErrorMessage(error, "Failed to delete invoice")),
   });
 }
 
@@ -98,6 +102,7 @@ export function useAddInvoiceLineItems() {
     mutationFn: ({ id, lineItems }: { id: string; lineItems: CreateInvoicePayload["lineItems"] }) =>
       addInvoiceLineItems(id, lineItems),
     onSuccess: (data, variables) => {
+      void refreshInvoiceOrder(queryClient, companyId);
       queryClient.invalidateQueries({ queryKey: ["vendor-portal", "invoices", companyId] });
       if (data?.vendorInvoiceId && data?.invoiceNumber) {
         queryClient.setQueryData(queryKeys.invoice(companyId, data.vendorInvoiceId), data);
@@ -106,7 +111,7 @@ export function useAddInvoiceLineItems() {
       }
       toast.success("Line items added");
     },
-    onError: () => toast.error("Failed to add line items"),
+    onError: (error) => toast.error(invoiceErrorMessage(error, "Failed to add line items")),
   });
 }
 

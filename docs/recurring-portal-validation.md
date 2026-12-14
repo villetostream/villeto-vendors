@@ -41,3 +41,23 @@ The backend companion report is
 `feature/recurring-bill-v1`; it records IDs, prerequisites, matching evidence,
 preservation assertions and the remaining issue. This pass used structured
 submission with no attachment: upload/scanning was not tested.
+
+## Remaining quantity correction validated
+
+The quantity read discrepancy above has been corrected locally. A new invoice
+form now shows two units remaining after three of five accepted units were billed.
+Editing the one-unit invoice requests the same detail endpoint with optional
+`excludeInvoiceId`, showing three units available while retaining its saved
+quantity. No invoice was changed during this check.
+
+Invoice mutations invalidate the company/PO detail cache and its edit variants,
+without invalidating PO lists. A duplicate-line over-quantity submission was
+rejected and displayed the server's specific two-unit availability message. The
+portal handles the API client's normalized error contract, as well as Axios errors.
+
+TypeScript, production Webpack build and six Node tests passed. Largest touched
+file remains 493 lines. No new invoice, obligation, payment or recurring link was
+created. Full endpoint/query/index and acceptance evidence is in backend
+`docs/procurement/VENDOR_INVOICEABLE_QUANTITIES.md`: four queries for detail with
+one or 100 PO lines, including relationship authorization, and one indexed grouped
+invoice reservation query. No deployment or production acceptance is claimed.

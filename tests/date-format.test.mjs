@@ -11,7 +11,7 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { formatDate, formatDateTime } = await import('../lib/utils/index.ts');
+const { formatDate, formatDateTime } = await import('../lib/utils/format.ts');
 
 for (const timezone of ['America/Chicago', 'UTC', 'Asia/Tokyo']) {
   test(`calendar dates retain their day in ${timezone}`, () => {
