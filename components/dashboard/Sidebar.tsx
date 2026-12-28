@@ -182,14 +182,7 @@ export function Sidebar({ isMobileOpen = false, onMobileClose }: SidebarProps) {
                     href="/dashboard"
                     className="flex items-center justify-center p-2 rounded-xl hover:bg-dashboard-hover transition-colors"
                   >
-                    <Image
-                      src="/images/villeto-logo-v.png"
-                      alt="Villeto"
-                      width={28}
-                      height={25}
-                      className="object-contain"
-                      priority
-                    />
+                    <VilletoLogo size="sm" showText={false} />
                   </Link>
                 </TooltipTrigger>
                 <TooltipContent side="right">
