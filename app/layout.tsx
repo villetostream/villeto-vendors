@@ -13,6 +13,9 @@ const geist = Geist({
 export const metadata: Metadata = {
   title: "Villeto Vendor Portal",
   description: "Manage your vendor profile, orders, and invoices on Villeto.",
+  icons: {
+    icon: "/images/Villeto.svg",
+  },
 };
 
 export default function RootLayout({

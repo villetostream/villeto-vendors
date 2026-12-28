@@ -7,15 +7,41 @@ interface VilletoLogoProps {
   showText?: boolean;
 }
 
+const SIZE_CONFIG = {
+  sm: { width: 28, height: 22, iconClass: "h-[22px] w-7", textClass: "text-xl" },
+  md: { width: 34, height: 27, iconClass: "h-[27px] w-[34px]", textClass: "text-2xl" },
+  lg: { width: 44, height: 35, iconClass: "h-[35px] w-[44px]", textClass: "text-3xl" },
+} as const;
+
 export function VilletoLogo({
   className,
-  size: _size = "md",
-  showText: _showText = true,
+  size = "md",
+  showText = true,
 }: VilletoLogoProps) {
+  const s = SIZE_CONFIG[size];
+
   return (
-    <div className={cn("flex items-center gap-2", className)}>
-      {/* Villeto "V" checkmark logo */}
-      <Image src="/images/logo.png" width={128} height={56} className='h-14 w-32 object-cover' alt="Villeto" />
+    <div className={cn("inline-flex items-center gap-2 select-none", className)}>
+      <Image
+        src="/images/Villeto.svg"
+        alt={showText ? "" : "Villeto"}
+        aria-hidden={showText ? true : undefined}
+        width={s.width}
+        height={s.height}
+        className={cn(s.iconClass, "shrink-0 object-contain")}
+        unoptimized
+        priority
+      />
+      {showText && (
+        <span
+          className={cn(
+            "font-bold tracking-tight text-foreground leading-none",
+            s.textClass
+          )}
+        >
+          Villeto
+        </span>
+      )}
     </div>
   );
 }
