@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/stores/companyStore";
+import { getVendorCompanies } from "@/lib/api/vendor";
 import {
   getMyCompanies,
   getMyCompany,
@@ -31,6 +32,7 @@ import {
 import {
   AcceptCompanyPayload,
   V2BusinessIdentityPayload,
+  V2CompanyRelationship,
   V2VerificationPayload,
   SaveCompanyPaymentTermPayload,
   CreateVendorSitesPayload,
@@ -39,10 +41,29 @@ import {
 } from "@/lib/types";
 
 // Companies List
+// When called with empty filters, shares the canonical `queryKeys.companies()` cache
+// with AuthInitializer, CompanySwitcher, and ProfilePage to prevent duplicate
+// GET /vendor-network/me/companies requests on initial load.
 export function useMyCompanies(filters: Record<string, string | number> = {}) {
+  const hasFilters = Object.keys(filters).length > 0;
+
   return useQuery({
-    queryKey: queryKeys.v2Companies(filters),
-    queryFn: () => getMyCompanies(filters),
+    queryKey: hasFilters ? queryKeys.v2Companies(filters) : queryKeys.companies(),
+    queryFn: async () => {
+      if (hasFilters) {
+        return getMyCompanies(filters);
+      }
+      return getVendorCompanies();
+    },
+    select: (raw: any): { data: V2CompanyRelationship[]; total: number } => {
+      if (Array.isArray(raw)) {
+        return {
+          data: raw as unknown as V2CompanyRelationship[],
+          total: raw.length,
+        };
+      }
+      return raw;
+    },
   });
 }
 
@@ -60,8 +81,8 @@ export function useMyCompany(
     queryFn: () => getMyCompany(companyId),
     enabled: !!companyId,
     refetchInterval: options?.refetchInterval,
-    refetchIntervalInBackground: options?.refetchIntervalInBackground,
-    refetchOnWindowFocus: options?.refetchOnWindowFocus ?? true,
+    refetchIntervalInBackground: options?.refetchIntervalInBackground ?? false,
+    refetchOnWindowFocus: options?.refetchOnWindowFocus ?? false,
     // getMyCompany returns null on 404 (brand-new vendor not yet registered
     // on the vendor-network side). No point retrying a deliberate 404.
     retry: (failureCount, error: any) => {
@@ -81,10 +102,11 @@ export function useOnboardingStatus(companyId: string) {
 }
 
 // Bank Accounts
-export function useSavedBankAccounts() {
+export function useSavedBankAccounts(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: queryKeys.v2BankAccounts(),
     queryFn: getSavedBankAccounts,
+    enabled: options?.enabled ?? true,
   });
 }
 
@@ -95,6 +117,7 @@ export function useAcceptInvitation() {
     mutationFn: ({ companyId, payload }: { companyId: string; payload?: AcceptCompanyPayload }) =>
       acceptCompanyInvitation(companyId, payload),
     onSuccess: (_, { companyId }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies() });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2Companies() });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2Company(companyId) });
     },
@@ -107,6 +130,7 @@ export function useRejectInvitation() {
   return useMutation({
     mutationFn: (companyId: string) => rejectCompanyInvitation(companyId),
     onSuccess: (_, companyId) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies() });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2Companies() });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2Company(companyId) });
     },
@@ -176,11 +200,15 @@ export function useSaveV2BankingDetails() {
 // PAYMENT TERMS
 // ─────────────────────────────────────────────
 
-export function useCompanyPaymentTermOptions(companyId: string, legalEntity?: string) {
+export function useCompanyPaymentTermOptions(
+  companyId: string,
+  legalEntity?: string,
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: queryKeys.v2PaymentTermOptions(companyId, legalEntity),
     queryFn: () => getCompanyPaymentTermOptions(companyId, legalEntity),
-    enabled: !!companyId,
+    enabled: !!companyId && (options?.enabled ?? true),
   });
 }
 
@@ -199,8 +227,8 @@ export function useVendorPaymentTerms(
     queryFn: () => getVendorPaymentTerms(filters, legalEntity),
     enabled: options?.enabled ?? true,
     refetchInterval: options?.refetchInterval,
-    refetchIntervalInBackground: options?.refetchIntervalInBackground,
-    refetchOnWindowFocus: options?.refetchOnWindowFocus ?? true,
+    refetchIntervalInBackground: options?.refetchIntervalInBackground ?? false,
+    refetchOnWindowFocus: options?.refetchOnWindowFocus ?? false,
   });
 }
 
@@ -237,18 +265,22 @@ export function useSaveCompanyPaymentTerm() {
 // VENDOR SITES HOOKS
 // ─────────────────────────────────────────────
 
-export function useVendorSites(params?: {
-  companyId?: string;
-  legalEntityId?: string;
-  status?: string;
-  isPrimary?: boolean;
-  assignment?: string;
-  page?: number;
-  limit?: number;
-}) {
+export function useVendorSites(
+  params?: {
+    companyId?: string;
+    legalEntityId?: string;
+    status?: string;
+    isPrimary?: boolean;
+    assignment?: string;
+    page?: number;
+    limit?: number;
+  },
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: queryKeys.v2Sites(params || {}),
     queryFn: () => getVendorSites(params),
+    enabled: options?.enabled ?? true,
   });
 }
 
@@ -314,7 +346,7 @@ export function useMyCompanyLegalEntities(
     queryKey: queryKeys.v2LegalEntities(companyId, params || {}),
     queryFn: () => getMyCompanyLegalEntities(companyId, params),
     enabled: Boolean(companyId) && (options?.enabled ?? true),
-    staleTime: 1000 * 30,
+    staleTime: 1000 * 60 * 2,
   });
 }
 
@@ -351,7 +383,7 @@ export function useLegalEntityInvitations(
     queryKey: queryKeys.v2EntityInvitations(params || {}, legalEntityId),
     queryFn: () => getLegalEntityInvitations(params, legalEntityId),
     enabled: options?.enabled ?? true,
-    staleTime: 1000 * 30,
+    staleTime: 1000 * 60 * 2,
   });
 }
 
@@ -381,6 +413,7 @@ export function useAcceptLegalEntityInvitation() {
     onSuccess: (_, { relationshipId }) => {
       queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "entity-invitations"] });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2EntityInvitationDetail(relationshipId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies() });
       queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "companies"] });
     },
   });
@@ -401,6 +434,7 @@ export function useDeclineLegalEntityInvitation() {
     onSuccess: (_, { relationshipId }) => {
       queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "entity-invitations"] });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2EntityInvitationDetail(relationshipId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies() });
       queryClient.invalidateQueries({ queryKey: ["vendor-network", "v2", "companies"] });
     },
   });

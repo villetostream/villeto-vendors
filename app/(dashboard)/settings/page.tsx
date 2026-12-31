@@ -126,6 +126,7 @@ export default function SettingsPage() {
   const { data: companyDetail, isLoading: isLoadingCompanyDetail } = useMyCompany(companyId);
 
   const [activeTab, setActiveTab] = useState<SettingsTab>("payment-terms");
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
 
   // ─────────────────────────────────────────────
   // TAB 1: Payment Terms (Live endpoints: GET /vendor-network/me/payment-terms)
@@ -134,7 +135,11 @@ export default function SettingsPage() {
     data: paymentTermsData,
     isLoading: isLoadingPaymentTerms,
     refetch: refetchPaymentTerms,
-  } = useVendorPaymentTerms();
+  } = useVendorPaymentTerms(
+    {},
+    undefined,
+    { enabled: Boolean(companyId) && activeTab === "payment-terms" }
+  );
 
   const allTerms: VendorPaymentTermSubmission[] = Array.isArray(paymentTermsData?.data)
     ? paymentTermsData.data
@@ -174,7 +179,9 @@ export default function SettingsPage() {
   const {
     data: paymentOptions = [],
     isLoading: isLoadingPaymentOptions,
-  } = useCompanyPaymentTermOptions(companyId);
+  } = useCompanyPaymentTermOptions(companyId, undefined, {
+    enabled: Boolean(companyId) && isPaymentModalOpen,
+  });
 
   // Dynamic Net options (days > 0, active) from organization
   const netOptions = useMemo(() => {
@@ -183,7 +190,6 @@ export default function SettingsPage() {
       .sort((a, b) => a.days - b.days);
   }, [paymentOptions]);
 
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [arrangementType, setArrangementType] = useState<"specified_days" | "upon_delivery" | "per_invoice">("specified_days");
   const [selectedPeriodName, setSelectedPeriodName] = useState<string>("");
   const [isCustomDays, setIsCustomDays] = useState(false);
@@ -399,7 +405,7 @@ export default function SettingsPage() {
     onSuccess: () => {
       toast.success(`Bank details updated for ${selectedCompany?.companyName || "company"}. Under review.`);
       setIsBankModalOpen(false);
-      queryClient.invalidateQueries({ queryKey: ["my-companies"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies() });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2Company(companyId) });
     },
     onError: (err: any) => {
@@ -503,7 +509,7 @@ export default function SettingsPage() {
       );
       toast.success(`${cfg.label} uploaded successfully and submitted for review.`);
       setUploadingDocType(null);
-      queryClient.invalidateQueries({ queryKey: ["my-companies"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies() });
       queryClient.invalidateQueries({ queryKey: queryKeys.v2Company(companyId) });
     } catch (err: any) {
       toast.error(err?.message || "Failed to upload document.");
@@ -513,12 +519,12 @@ export default function SettingsPage() {
   };
 
   // ─────────────────────────────────────────────
-  // TAB 4: Business Profile (Tenant-Scoped)
+  // TAB 4: Business Profile (Tenant-Scoped — lazy-loaded when Profile tab is active)
   // ─────────────────────────────────────────────
   const { data: profile, isLoading: isLoadingProfile } = useQuery({
     queryKey: queryKeys.profile(companyId),
     queryFn: getVendorProfile,
-    enabled: !!companyId,
+    enabled: Boolean(companyId) && activeTab === "profile",
   });
 
   const [displayName, setDisplayName] = useState("");
@@ -566,7 +572,7 @@ export default function SettingsPage() {
   };
 
   // ─────────────────────────────────────────────
-  // TAB 3: Document Library (V2)
+  // TAB 3: Document Library (V2 — lazy-loaded when Documents tab is active)
   // ─────────────────────────────────────────────
   const [docEntityScope, setDocEntityScope] = useState<"all" | "current">("all");
   const { data: v2DocumentsRes, isLoading: isLoadingV2Docs } = useMyCompanyDocuments(
@@ -578,24 +584,27 @@ export default function SettingsPage() {
         ? { legalEntityId: activeLegalEntityId }
         : {}),
     },
-    { enabled: Boolean(companyId) }
+    { enabled: Boolean(companyId) && activeTab === "documents" }
   );
   const v2Documents = v2DocumentsRes?.data || [];
 
   // ─────────────────────────────────────────────
-  // TAB 5: Business Sites
+  // TAB 5: Business Sites (lazy-loaded when Sites tab is active)
   // ─────────────────────────────────────────────
   const [siteAssignmentFilter, setSiteAssignmentFilter] = useState<"all" | "assigned" | "unassigned">("all");
   const [siteStatusFilter, setSiteStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [inactivatingSite, setInactivatingSite] = useState<VendorSite | null>(null);
   const [inactivationReason, setInactivationReason] = useState("");
 
-  const { data: vendorSites = [], isLoading: isLoadingSites } = useVendorSites({
-    companyId,
-    ...(activeLegalEntityId ? { legalEntityId: activeLegalEntityId } : {}),
-    ...(siteAssignmentFilter !== "all" ? { assignment: siteAssignmentFilter } : {}),
-    ...(siteStatusFilter !== "all" ? { status: siteStatusFilter } : {}),
-  });
+  const { data: vendorSites = [], isLoading: isLoadingSites } = useVendorSites(
+    {
+      companyId,
+      ...(activeLegalEntityId ? { legalEntityId: activeLegalEntityId } : {}),
+      ...(siteAssignmentFilter !== "all" ? { assignment: siteAssignmentFilter } : {}),
+      ...(siteStatusFilter !== "all" ? { status: siteStatusFilter } : {}),
+    },
+    { enabled: Boolean(companyId) && activeTab === "sites" }
+  );
   const [isSiteModalOpen, setIsSiteModalOpen] = useState(false);
   const [editingSite, setEditingSite] = useState<VendorSite | null>(null);
   const [activeSettingsSiteTab, setActiveSettingsSiteTab] = useState<number>(0);
@@ -625,15 +634,6 @@ export default function SettingsPage() {
     setUploadingDocType(null);
     setEditingSite(null);
     setActiveSettingsSiteTab(0);
-  }, [companyId, activeCompanyId]);
-
-  // Automatically close any open modals and reset state when switching company
-  useEffect(() => {
-    setIsSiteModalOpen(false);
-    setIsPaymentModalOpen(false);
-    setIsBankModalOpen(false);
-    setUploadingDocType(null);
-    setEditingSite(null);
   }, [companyId, activeCompanyId]);
 
   const isSettingsSiteFormValid = useMemo(() => {

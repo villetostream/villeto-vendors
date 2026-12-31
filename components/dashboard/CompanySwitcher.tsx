@@ -47,7 +47,6 @@ export function CompanySwitcher() {
   const { data } = useQuery({
     queryKey: queryKeys.companies(),
     queryFn: getVendorCompanies,
-    staleTime: 1000 * 30,
   });
 
   useEffect(() => {
@@ -65,14 +64,20 @@ export function CompanySwitcher() {
     [companies]
   );
 
-  // Prefetch legal entities for each active company so the switcher can
-  // surface multi-entity badges immediately and offer inline entity selection.
+  // Defer legal-entity queries until the switcher dropdown is actually opened
+  // (or a specific company is drilled into), avoiding N background requests on
+  // every initial page load. The active company's entities are already cached
+  // by LegalEntityGate under the same query key.
   const entityQueries = useQueries({
     queries: validCompanies.map((company) => ({
       queryKey: queryKeys.v2LegalEntities(company.companyId, ENTITY_LIST_PARAMS),
       queryFn: () => getMyCompanyLegalEntities(company.companyId, ENTITY_LIST_PARAMS),
-      enabled: Boolean(company.companyId) && isStatusActive(company.status),
-      staleTime: 1000 * 60,
+      enabled:
+        Boolean(company.companyId) &&
+        isStatusActive(company.status) &&
+        (open || selectedCompanyId === company.companyId) &&
+        (company.legalEntityCount == null || company.legalEntityCount > 1 || selectedCompanyId === company.companyId),
+      staleTime: 1000 * 60 * 2,
     })),
   });
 

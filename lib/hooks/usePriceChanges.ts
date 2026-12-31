@@ -34,7 +34,7 @@ export function usePriceChangeEligibility(purchaseOrderId: string, enabled = tru
   return useQuery({
     queryKey: queryKeys.priceChangeEligibility(companyId, purchaseOrderId),
     enabled: !!companyId && !!purchaseOrderId && enabled,
-    staleTime: 30_000,
+    staleTime: 1000 * 60 * 2,
     queryFn: () => getPriceChangeEligibility(purchaseOrderId),
   });
 }
@@ -48,7 +48,7 @@ export function usePriceChangeRequests(purchaseOrderId: string, page = 1, enable
   return useQuery({
     queryKey: queryKeys.priceChangeList(companyId, purchaseOrderId, page),
     enabled: !!companyId && !!purchaseOrderId && enabled,
-    staleTime: 30_000,
+    staleTime: 1000 * 60 * 2,
     queryFn: () => getPriceChangeRequests(purchaseOrderId, page),
   });
 }

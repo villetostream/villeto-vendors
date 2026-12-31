@@ -75,13 +75,17 @@ export function PriceChangeHistorySection({
   onOpenProposal,
 }: PriceChangeHistorySectionProps) {
   const [page, setPage] = useState(1);
+  const isTerminalOrder = ["closed", "cancelled"].includes(order.status ?? "");
+  const isRevisedOrder = (order.revisionNumber ?? 1) > 1;
+  const shouldFetch = order.status === "issued" || isRevisedOrder || !isTerminalOrder;
+
   const { data: requestList, isLoading } = usePriceChangeRequests(
     order.purchaseOrderId,
-    page
+    page,
+    shouldFetch
   );
 
   const hasRequests = (requestList?.data?.length ?? 0) > 0;
-  const isRevisedOrder = (order.revisionNumber ?? 1) > 1;
 
   // Rule: Do not show this section on standard POs with zero requests and no revisions
   if (!isLoading && !hasRequests && !isRevisedOrder) {

@@ -90,16 +90,27 @@ export default function CompanyDetailPage({
   const rejectMutation = useRejectInvitation();
   const [isSwitching, setIsSwitching] = useState(false);
 
+  const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
+
   // Payment terms queries & state
-  const { data: termsData, isLoading: loadingTerms } = useVendorPaymentTerms({ companyId });
-  const { data: termOptions = [], isLoading: loadingTermOptions } = useCompanyPaymentTermOptions(companyId);
+  // Only fetch payment terms when the vendor has accepted the invitation, and defer
+  // payment-term options until the user actually opens the Change Terms modal.
+  const { data: termsData, isLoading: loadingTerms } = useVendorPaymentTerms(
+    { companyId },
+    undefined,
+    { enabled: Boolean(company) && company?.nextAction !== "accept_invitation" }
+  );
+  const { data: termOptions = [], isLoading: loadingTermOptions } = useCompanyPaymentTermOptions(
+    companyId,
+    undefined,
+    { enabled: Boolean(companyId) && isTermsModalOpen }
+  );
   const saveTermsMutation = useSaveCompanyPaymentTerm();
 
   const currentTerm = Array.isArray(termsData?.data)
     ? termsData.data.find((t) => t.isCurrent) || termsData.data[0]
     : null;
 
-  const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
   const [selectedOptionId, setSelectedOptionId] = useState("");
   const [isCustomDays, setIsCustomDays] = useState(false);
   const [customDays, setCustomDays] = useState("30");

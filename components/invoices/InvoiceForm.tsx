@@ -528,20 +528,18 @@ export function InvoiceForm({ mode, invoiceId }: InvoiceFormProps) {
   const [items, setItems] = useState<FormLineItem[]>([]);
   const [showSuccess, setShowSuccess] = useState(false);
   const [prefilledPOId, setPrefilledPOId] = useState("");
-
-  // ── Payment Terms for active company ──
-  const { data: paymentTermsData } = useVendorPaymentTerms(
-    companyId ? { companyId } : {},
-    undefined,
-    { enabled: !!companyId }
-  );
+  const invoiceNumberInputRef = useRef<HTMLInputElement>(null);
+  const [invoiceNumberTouched, setInvoiceNumberTouched] = useState(false);
+  const [isChangingPO, setIsChangingPO] = useState(!prefillPurchaseOrderId && mode === "create");
 
   // ── Queries ──
 
+  // Only fetch the PO dropdown list when the user actually needs to pick/change a PO.
+  // Skips pre-loading 100 orders when arriving via ?purchaseOrderId=... or editing.
   const { data: orders = [], isError: ordersError } = useQuery({
     queryKey: queryKeys.orders(companyId, { limit: 100 }),
     queryFn: () => getOrders({ limit: 100 }),
-    enabled: !!companyId,
+    enabled: !!companyId && (!selectedPOId || isChangingPO),
   });
 
   const { data: selectedOrderDetails } = useQuery({
@@ -550,10 +548,34 @@ export function InvoiceForm({ mode, invoiceId }: InvoiceFormProps) {
     enabled: !!selectedPOId && !!companyId,
   });
 
-  const { data: receiptExceptions } = useOrderFulfillmentExceptions(selectedPOId);
+  // ── Payment Terms for active company (skip if already embedded on the selected PO) ──
+  const { data: paymentTermsData } = useVendorPaymentTerms(
+    companyId ? { companyId } : {},
+    undefined,
+    { enabled: !!companyId && !selectedOrderDetails?.paymentTerms }
+  );
 
   // Prefer fulfillments & receipts from the dedicated split endpoint
-  const { data: fulfillmentsReceiptsData } = useOrderFulfillmentsReceipts(selectedPOId);
+  const { data: fulfillmentsReceiptsData, isFetched: isFulfillmentsReceiptsFetched } =
+    useOrderFulfillmentsReceipts(selectedPOId);
+
+  // Only fall back to legacy global exceptions fan-out if the PO has exceptions
+  // AND the split fulfillments-receipts endpoint did not return receipts.
+  const selectedOrderHasExceptions =
+    (selectedOrderDetails?.openExceptionCount ?? 0) > 0 ||
+    Boolean(selectedOrderDetails?.status?.includes("exception")) ||
+    Boolean(selectedOrderDetails?.deliveryOutcome?.includes("exception"));
+  const hasSplitReceipts = Boolean(
+    fulfillmentsReceiptsData?.receipts && fulfillmentsReceiptsData.receipts.length > 0
+  );
+  const { data: receiptExceptions } = useOrderFulfillmentExceptions(selectedPOId, {
+    enabled:
+      Boolean(selectedPOId) &&
+      Boolean(selectedOrderDetails) &&
+      selectedOrderHasExceptions &&
+      isFulfillmentsReceiptsFetched &&
+      !hasSplitReceipts,
+  });
 
   const rawFulfillments = useMemo(
     () =>
@@ -779,10 +801,6 @@ export function InvoiceForm({ mode, invoiceId }: InvoiceFormProps) {
   const taxTotal = items.reduce((sum, i) => sum + (i.taxAmount ?? 0), 0);
   const total = subtotal + taxTotal;
   const totalBilledUnits = items.reduce((sum, i) => sum + (i.quantity || 0), 0);
-
-  const invoiceNumberInputRef = useRef<HTMLInputElement>(null);
-  const [invoiceNumberTouched, setInvoiceNumberTouched] = useState(false);
-  const [isChangingPO, setIsChangingPO] = useState(!prefillPurchaseOrderId);
 
   const handleGenerateInvoiceNumber = () => {
     const poSuffix = selectedOrderDetails?.poNumber

@@ -66,13 +66,11 @@ export default function ProfilePage() {
   const companies = useCompanyStore((s) => s.companies);
   const setCompanies = useCompanyStore((s) => s.setCompanies);
 
-  // Companies list is also fetched by CompanySwitcher; this just ensures
-  // the "Companies you work with" panel has data even on a direct
-  // navigation to /profile.
+  // Companies list is already cached by AuthInitializer / CompanySwitcher under
+  // the canonical queryKeys.companies() key; inherit the global 2m staleTime.
   const { data: companiesData } = useQuery({
     queryKey: queryKeys.companies(),
     queryFn: getVendorCompanies,
-    staleTime: 1000 * 30,
   });
 
   useEffect(() => {

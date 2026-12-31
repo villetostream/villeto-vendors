@@ -84,7 +84,7 @@ function OrdersPageContent() {
 
   useEffect(() => {
     setPage(1);
-  }, [activeTab, deliveryOutcomeFilter, resolutionFilter, debouncedSearch, limit]);
+  }, [activeTab, deliveryOutcomeFilter, resolutionFilter, limit]);
 
   const filters = {
     status: activeTab === "all" ? undefined : activeTab,

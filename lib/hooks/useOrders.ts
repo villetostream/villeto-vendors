@@ -62,6 +62,7 @@ export function useOrder(purchaseOrderId: string) {
     queryKey: queryKeys.order(companyId, purchaseOrderId),
     queryFn: () => getOrder(purchaseOrderId),
     enabled: !!companyId && !!purchaseOrderId,
+    refetchIntervalInBackground: false,
     // Poll every 30s only while waiting on a buyer action (receipt confirmation or dispute review)
     refetchInterval: (query) => {
       const data = query.state.data;
@@ -210,13 +211,16 @@ export function useDispatchFulfillment() {
 // FULFILLMENT EXCEPTIONS & DELIVERY RECEIPT RESOLUTION HOOKS
 // ============================================================================
 
-export function useFulfillmentExceptions(filters: FulfillmentExceptionFilters = {}) {
+export function useFulfillmentExceptions(
+  filters: FulfillmentExceptionFilters = {},
+  options?: { enabled?: boolean }
+) {
   const companyId = useCompanyStore((s) => s.activeCompanyId) ?? "";
 
   return useQuery({
     queryKey: queryKeys.fulfillmentExceptions(companyId, filters),
     queryFn: () => getFulfillmentExceptions(filters),
-    enabled: !!companyId,
+    enabled: !!companyId && (options?.enabled ?? true),
   });
 }
 
@@ -232,20 +236,27 @@ export function useFulfillmentException(deliveryReceiptId?: string) {
 
 /**
  * Fetches all fulfillment exception receipt details belonging to a specific Purchase Order.
+ * Pass `{ enabled: false }` when the order has no open exceptions or when the split
+ * `/fulfillments-receipts` endpoint already returned receipt details, avoiding a global
+ * `limit: 100` fetch and N+1 detail fan-out.
  */
-export function useOrderFulfillmentExceptions(purchaseOrderId: string) {
+export function useOrderFulfillmentExceptions(
+  purchaseOrderId: string,
+  options?: { enabled?: boolean }
+) {
   const companyId = useCompanyStore((s) => s.activeCompanyId) ?? "";
-  const listQuery = useFulfillmentExceptions({ limit: 100 });
+  const isEnabled = Boolean(companyId) && Boolean(purchaseOrderId) && (options?.enabled ?? true);
+  const listQuery = useFulfillmentExceptions({ limit: 100 }, { enabled: isEnabled });
 
-  const matchingReceipts = (listQuery.data ?? []).filter(
-    (item) => item.purchaseOrderId === purchaseOrderId
-  );
+  const matchingReceipts = isEnabled
+    ? (listQuery.data ?? []).filter((item) => item.purchaseOrderId === purchaseOrderId)
+    : [];
 
   const detailQueries = useQueries({
     queries: matchingReceipts.map((item) => ({
       queryKey: queryKeys.fulfillmentException(companyId, item.deliveryReceiptId),
       queryFn: () => getFulfillmentException(item.deliveryReceiptId),
-      enabled: !!companyId && !!item.deliveryReceiptId,
+      enabled: isEnabled && !!item.deliveryReceiptId,
     })),
   });
 
