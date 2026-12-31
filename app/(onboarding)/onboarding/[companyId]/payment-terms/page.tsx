@@ -28,23 +28,22 @@ export default function PaymentTermsPage({
   const { data: options = [], isLoading: isLoadingOptions } =
     useCompanyPaymentTermOptions(companyId);
 
-  // Fetch all payment terms so the vendor can reuse any approved or existing terms
+  // Fetch all payment terms once so the vendor can reuse any approved/existing terms
+  // and we can derive the current company's term without firing a second filtered request.
   const { data: allTermsResponse } = useVendorPaymentTerms();
   const savedTerms = useMemo(() => {
     return allTermsResponse?.data || [];
   }, [allTermsResponse]);
 
-  // Fetch current payment term for this specific company to detect rejection
-  const { data: companyTermsResponse } = useVendorPaymentTerms({ companyId });
   const { data: company } = useMyCompany(companyId);
   const currentCompanyTerm = useMemo(() => {
     // Prefer the term embedded in the company response (always carries status + rejectionReason)
     if (company?.paymentTerms) {
-      return company.paymentTerms as unknown as NonNullable<typeof companyTermsResponse>["data"][number];
+      return company.paymentTerms as unknown as NonNullable<typeof allTermsResponse>["data"][number];
     }
-    const terms = companyTermsResponse?.data || [];
-    return terms.find((t) => t.isCurrent) || terms[0] || null;
-  }, [company, companyTermsResponse]);
+    const companyTerms = savedTerms.filter((t) => t.companyId === companyId);
+    return companyTerms.find((t) => t.isCurrent) || companyTerms[0] || null;
+  }, [company, savedTerms, companyId]);
 
   // Company relationship (also detects approved + payment terms rejected)
   const authUser = useAuthStore((s) => s.user);

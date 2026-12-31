@@ -70,9 +70,12 @@ export function EntityInvitationModal({
 
   const { data: termOptions = [] } = useCompanyPaymentTermOptions(
     invitation?.requiresSeparatePaymentTerms ? resolvedCompanyId : "",
-    legalEntityId || undefined
+    legalEntityId || undefined,
+    { enabled: open && Boolean(invitation?.requiresSeparatePaymentTerms) }
   );
-  const { data: savedBanks = [] } = useSavedBankAccounts();
+  const { data: savedBanks = [] } = useSavedBankAccounts({
+    enabled: open && Boolean(invitation?.requiresSeparateBankDetails),
+  });
 
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [missingKeys, setMissingKeys] = useState<string[]>([]);

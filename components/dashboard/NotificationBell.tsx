@@ -42,7 +42,7 @@ function getNotificationHref(notification: VendorNotification): string | null {
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
-  const { data: notifications = [], isLoading } = useNotifications({ limit: 5 });
+  const { data: notifications = [], isLoading } = useNotifications({ limit: 5 }, { enabled: open });
   const { data: unreadCount = 0 } = useUnreadNotificationCount();
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();

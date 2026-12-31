@@ -41,7 +41,7 @@ export default function InvoicesPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [activeTab, debouncedSearch]);
+  }, [activeTab]);
 
   const filters = {
     status: activeTab === "all" ? undefined : activeTab,

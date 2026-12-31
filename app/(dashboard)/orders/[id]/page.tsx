@@ -2055,11 +2055,22 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const poId = order?.purchaseOrderId || id;
 
   // Split endpoints: fulfillments+receipts and disputes+timeline
-  const { data: fulfillmentsReceiptsData } = useOrderFulfillmentsReceipts(poId);
+  const { data: fulfillmentsReceiptsData, isFetched: isFulfillmentsReceiptsFetched } =
+    useOrderFulfillmentsReceipts(poId);
   const { data: disputesTimelineData } = useOrderDisputesTimeline(poId);
 
-  // Legacy fan-out for the global exceptions list (kept for the exceptions dashboard page)
-  const { data: receiptExceptions } = useOrderFulfillmentExceptions(poId);
+  // Only fall back to the legacy global exceptions fan-out if the order actually has
+  // delivery exceptions AND the split fulfillments-receipts endpoint returned no receipts.
+  const orderHasExceptions =
+    (order?.openExceptionCount ?? 0) > 0 ||
+    Boolean(order?.status?.includes("exception")) ||
+    Boolean(order?.deliveryOutcome?.includes("exception"));
+  const hasSplitReceipts = Boolean(
+    fulfillmentsReceiptsData?.receipts && fulfillmentsReceiptsData.receipts.length > 0
+  );
+  const { data: receiptExceptions } = useOrderFulfillmentExceptions(poId, {
+    enabled: Boolean(order) && orderHasExceptions && isFulfillmentsReceiptsFetched && !hasSplitReceipts,
+  });
   const acknowledge = useAcknowledgeOrder();
   const readyForDelivery = useMarkReadyForDelivery();
   const createFulfillment = useCreateFulfillment();
@@ -2080,27 +2091,27 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
 
   // Price change queries & commercial state invariants
   const isTerminalOrder = ["closed", "cancelled"].includes(order?.status ?? "");
+  const isDeliveryExceptionState =
+    (order?.openExceptionCount || 0) > 0 ||
+    order?.status === "partially_delivered_with_exceptions" ||
+    order?.deliveryOutcome === "partial_delivery_with_exceptions";
+
   const { data: priceChangeRequestsData } = usePriceChangeRequests(
     poId,
     1,
     !!order && (order.status === "issued" || (order.revisionNumber ?? 1) > 1 || !isTerminalOrder)
   );
-  const { data: priceEligibility } = usePriceChangeEligibility(
-    poId,
-    !!order && !isTerminalOrder
-  );
-  const withdrawProposalMutation = useWithdrawPriceProposal(poId);
-
   const activePriceChangeRequest = priceChangeRequestsData?.data?.find((r) =>
     ["pending_review", "returned_for_correction", "approved_pending_issue"].includes(r.status)
   );
   const hasPendingPriceProposal = !!activePriceChangeRequest;
-  const isPreAcknowledgement = order?.status === "issued";
 
-  const isDeliveryExceptionState =
-    (order?.openExceptionCount || 0) > 0 ||
-    order?.status === "partially_delivered_with_exceptions" ||
-    order?.deliveryOutcome === "partial_delivery_with_exceptions";
+  const { data: priceEligibility } = usePriceChangeEligibility(
+    poId,
+    !!order && !isTerminalOrder && !isDeliveryExceptionState && !hasPendingPriceProposal
+  );
+  const withdrawProposalMutation = useWithdrawPriceProposal(poId);
+  const isPreAcknowledgement = order?.status === "issued";
 
   const hasEligibleLines =
     priceEligibility?.lineItems

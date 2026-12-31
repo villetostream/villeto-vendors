@@ -69,7 +69,19 @@ export default function DashboardPage() {
   const companyId = useCompanyStore((s) => s.activeCompanyId) ?? "";
   const { activeCompany, activeLegalEntity, legalEntities } = useCompany();
 
-  const [currency, setCurrency] = useState("NGN");
+  const [currency, setCurrency] = useState<string>(() => {
+    if (typeof window !== "undefined" && companyId) {
+      return sessionStorage.getItem(`villeto_dashboard_currency_${companyId}`) || "NGN";
+    }
+    return "NGN";
+  });
+
+  const handleCurrencyChange = (nextCurrency: string) => {
+    setCurrency(nextCurrency);
+    if (typeof window !== "undefined" && companyId) {
+      sessionStorage.setItem(`villeto_dashboard_currency_${companyId}`, nextCurrency);
+    }
+  };
 
   const summaryFilters: SummaryFilters = {
     currency,
@@ -90,12 +102,17 @@ export default function DashboardPage() {
   const activePOsCount = summary?.activePurchaseOrders ?? 0;
   const issuedPOsCount = summary?.issuedPurchaseOrders ?? 0;
 
-  // Fallback to update currency to the first order's currency if NGN is just a default
+  // Fallback to update currency to the first order's currency if NGN was just an unstored default
   useEffect(() => {
-    if (orders.length > 0 && currency === "NGN" && orders[0].currency !== "NGN") {
-      setCurrency(orders[0].currency);
+    const hasStored =
+      typeof window !== "undefined" &&
+      companyId &&
+      Boolean(sessionStorage.getItem(`villeto_dashboard_currency_${companyId}`));
+    if (!hasStored && orders.length > 0 && currency === "NGN" && orders[0].currency !== "NGN") {
+      handleCurrencyChange(orders[0].currency);
     }
-  }, [orders, currency]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, currency, companyId]);
 
   return (
     <div className="space-y-6">
@@ -125,7 +142,7 @@ export default function DashboardPage() {
           </p>
         </div>
         <div className="flex items-center gap-3 self-start sm:self-auto">
-          <Select value={currency} onValueChange={setCurrency}>
+          <Select value={currency} onValueChange={handleCurrencyChange}>
             <SelectTrigger className="h-9 w-[115px] bg-white whitespace-nowrap">
               <SelectValue placeholder="Currency" />
             </SelectTrigger>

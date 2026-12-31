@@ -86,6 +86,9 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
         setCompanies(companies);
         qc.setQueryData(queryKeys.companies(), companies);
         qc.setQueryData(queryKeys.profile(), profile);
+        if (match?.companyId) {
+          qc.setQueryData(queryKeys.profile(match.companyId), profile);
+        }
         if (match) {
           setActive(match.companyId, match.vendorId);
           if (effApproval) {

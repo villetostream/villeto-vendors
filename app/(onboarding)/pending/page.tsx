@@ -9,7 +9,7 @@ import { Send, XCircle, CreditCard, CalendarClock } from "lucide-react";
 import { OnboardingStepper } from "@/components/onboarding/OnboardingStepper";
 import { EntityInvitationBanner } from "@/components/dashboard/EntityInvitationBanner";
 import { Button } from "@/components/ui/Button";
-import { sendMessage, getVendorProfile, getVendorCompanies } from "@/lib/api/vendor";
+import { sendMessage } from "@/lib/api/vendor";
 import { useAuthStore } from "@/lib/stores/authStore";
 import { useCompanyStore, queryKeys } from "@/lib/stores/companyStore";
 import { useMyCompany, useVendorPaymentTerms } from "@/lib/hooks/useVendorNetwork";
@@ -20,7 +20,7 @@ import { cn, isStatusActive, hasSubmittedOnboarding } from "@/lib/utils";
 import Cookies from "js-cookie";
 import { AUTH_COOKIE_NAMES, AUTH_COOKIE_OPTIONS } from "@/lib/constants/auth";
 
-const POLL_INTERVAL_MS = 3_000;
+const POLL_INTERVAL_MS = 15_000;
 
 const schema = z.object({
   message: z.string().trim().min(1, "Message cannot be empty"),
@@ -182,22 +182,23 @@ export default function PendingPage() {
   const cookieCompanyId = typeof window !== "undefined" ? Cookies.get(AUTH_COOKIE_NAMES.activeCompanyId) : undefined;
   const activeCompanyId = storeCompanyId || user?.companyId || cookieCompanyId;
 
-  // Poll company status every 3 seconds so company approvals/rejections reflect live without manual reload
+  // Poll company status every 15 seconds while the tab is visible so approvals/rejections
+  // reflect automatically without hammering the backend or polling in background tabs.
   const { data: company, isLoading: loadingCompany } = useMyCompany(activeCompanyId || "", {
     refetchInterval: POLL_INTERVAL_MS,
-    refetchIntervalInBackground: true,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
 
-  // Poll payment terms every 3 seconds so payment approvals/rejections reflect live without manual reload
+  // Only poll payment terms separately if the company payload didn't embed paymentTerms.
   const { data: paymentTermsData } = useVendorPaymentTerms(
     activeCompanyId ? { companyId: activeCompanyId } : {},
     undefined,
     {
       refetchInterval: POLL_INTERVAL_MS,
-      refetchIntervalInBackground: true,
+      refetchIntervalInBackground: false,
       refetchOnWindowFocus: true,
-      enabled: !!activeCompanyId,
+      enabled: !!activeCompanyId && !company?.paymentTerms,
     }
   );
 
@@ -240,7 +241,6 @@ export default function PendingPage() {
     ? (currentPaymentTerm?.rejectionReason || "Please review and update your payment terms.")
     : null;
 
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const userRef = useRef(user);
   useEffect(() => {
     userRef.current = user;
@@ -260,8 +260,10 @@ export default function PendingPage() {
     const note = (company as any).decisionNote || (company as any).rejectionReason;
     const currentPhase = getPhase(effApproval, effStatus, effOnboarding, effNextAction, effPaymentTermStatus);
 
-    // Keep header switcher in sync
-    queryClient.invalidateQueries({ queryKey: queryKeys.companies() });
+    // Only invalidate the companies list when the approval phase actually transitions
+    if (prevPhaseRef.current !== null && prevPhaseRef.current !== currentPhase) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.companies() });
+    }
 
     // Sync to auth store
     if (userRef.current) {
@@ -345,100 +347,25 @@ export default function PendingPage() {
     if (companyId) router.replace(`/onboarding/${companyId}`);
   }, [user, router, isRejected, isPaymentTermsRejected]);
 
-  // Real-time polling and window focus / visibility sync
+  // Refresh status once when the user returns to a hidden tab (no duplicate raw setInterval)
   useEffect(() => {
-    // If the application is already active, redirect and exit.
     if (isStatusActive(effectiveStatus) || company?.isPaymentEnabled) {
       toast.success("Payment approved! Redirecting to your dashboard…");
       router.replace("/dashboard");
       return;
     }
 
-    const triggerRefresh = () => {
-      if (activeCompanyId) {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && activeCompanyId) {
         queryClient.invalidateQueries({ queryKey: queryKeys.v2Company(activeCompanyId) });
-        queryClient.invalidateQueries({ queryKey: queryKeys.v2PaymentTerms({ companyId: activeCompanyId }) });
-      }
-      queryClient.invalidateQueries({ queryKey: queryKeys.companies() });
-      queryClient.invalidateQueries({ queryKey: queryKeys.profile() });
-    };
-
-    const handleFocusOrVisible = () => {
-      triggerRefresh();
-    };
-
-    window.addEventListener("focus", handleFocusOrVisible);
-    document.addEventListener("visibilitychange", handleFocusOrVisible);
-
-    const poll = async () => {
-      try {
-        const [profile, companies] = await Promise.all([
-          getVendorProfile(),
-          getVendorCompanies(),
-        ]);
-        const current = userRef.current;
-        const activeId = activeCompanyId || current?.companyId || Cookies.get(AUTH_COOKIE_NAMES.activeCompanyId);
-        const match = companies.find((c) => c.companyId === activeId) || companies[0];
-
-        triggerRefresh();
-
-        const freshUser = {
-          id: profile.vendorId,
-          email: profile.email,
-          business_name: profile.displayName || profile.legalName,
-          status: match?.status || profile.status,
-          approvalStatus: (match?.approvalStatus || profile.approvalStatus) as any,
-          onboardingStatus: (match?.onboardingStatus || profile.onboardingStatus) as any,
-          decisionNote:
-            (match as any)?.decisionNote ||
-            (match as any)?.rejectionReason ||
-            profile.decisionNote,
-          isPaymentEnabled: match?.isPaymentEnabled ?? profile.isPaymentEnabled,
-          companyId: match?.companyId,
-          companyName: match?.companyName,
-        };
-
-        const meaningfullyChanged =
-          freshUser.approvalStatus !== current?.approvalStatus ||
-          freshUser.onboardingStatus !== current?.onboardingStatus ||
-          freshUser.status !== current?.status ||
-          freshUser.isPaymentEnabled !== current?.isPaymentEnabled ||
-          freshUser.decisionNote !== current?.decisionNote;
-
-        if (meaningfullyChanged) {
-          setUser({ ...current, ...freshUser });
-        }
-
-        if (freshUser.approvalStatus) {
-          Cookies.set(AUTH_COOKIE_NAMES.approvalStatus, freshUser.approvalStatus, AUTH_COOKIE_OPTIONS);
-        }
-        if (freshUser.status) {
-          Cookies.set(AUTH_COOKIE_NAMES.vendorStatus, freshUser.status, AUTH_COOKIE_OPTIONS);
-        }
-        if (freshUser.decisionNote) {
-          Cookies.set(AUTH_COOKIE_NAMES.decisionNote, freshUser.decisionNote, AUTH_COOKIE_OPTIONS);
-        }
-
-        // Active (payment-enabled) → stop polling, go to dashboard.
-        if (isStatusActive(freshUser.status) || freshUser.isPaymentEnabled) {
-          if (intervalRef.current) clearInterval(intervalRef.current);
-          toast.success("Payment approved! Redirecting to your dashboard…");
-          router.replace("/dashboard");
-          return;
-        }
-      } catch {
-        // Silently ignore poll failures — don't disrupt the UI.
       }
     };
 
-    intervalRef.current = setInterval(poll, POLL_INTERVAL_MS);
-
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      window.removeEventListener("focus", handleFocusOrVisible);
-      document.removeEventListener("visibilitychange", handleFocusOrVisible);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [router, setUser, effectiveStatus, activeCompanyId, company?.isPaymentEnabled, queryClient]);
+  }, [router, effectiveStatus, activeCompanyId, company?.isPaymentEnabled, queryClient]);
 
   if (isLoading || (loadingCompany && !company)) {
     return (
